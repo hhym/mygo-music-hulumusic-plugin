@@ -18760,6 +18760,576 @@ const SRC_24bit = (function () {
   setSetting: null,
   };
 })();
+/* ===== MvBox点歌台（mvbox-plugin）===== */
+const SRC_mvbox_plugin = (function () {
+  const host = subHost("mvbox-plugin");
+  // MvBox点歌台 1.4.1 — 可播放曲库版
+  // 曲库由 MVBOX 空间页整理，只保留实际取到音频并通过 Range 请求验证的条目。
+  // 页面结构：曲库按歌手分组；每位歌手分原创/伴奏；歌手目录；本地搜索。
+  // 官方 d.mvbox.cn 的 getUrl 已停服，这里不再经过它：每条曲目保存已验证的直链。
+
+  const SPACE = "https://space.mvbox.cn";
+  const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+  const PAGE_SIZE = 60;
+  const KIND_LABEL = { yc: "原创", bz: "伴奏" };
+
+  // [uid, 歌手名, 头像, [[work, 曲名, yc|bz, 直链], ...]]
+  const ARTISTS_RAW = [{"u":"4544873","n":"天籁天","i":"https://images.51vv.com/upload/sod/artist/Music/17/03/1488513651687.jpg","s":[["5250209","亏欠的情缘","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/12/19/16121912582022046244.mp3"],["5366778","今天特别想你","yc","https://chuangshicdn.data.mvbox.cn/music/yc/17/02/17/17021712365021708006.mp3"],["5755733","你留在海边的画","yc","https://chuangshicdn.data.mvbox.cn/music/yc/17/08/30/17083016351146290065.mp3"],["5628562","倾世之恋（男女对唱）","yc","https://chuangshicdn.data.mvbox.cn/music/yc/17/06/20/17062009425310210567.mp3"],["5580454","在你的爱里","yc","https://chuangshicdn.data.mvbox.cn/music/yc/17/05/29/17052906355341610555.mp3"],["5814099","寻梦七十二潭","yc","https://chuangshicdn.data.mvbox.cn/music/yc/17/10/02/17100218190379396511.mp3"],["5316726","山窝窝里飞出一只金凤凰","yc","https://chuangshicdn.data.mvbox.cn/music/yc/17/01/19/17011910314582985528.mp3"],["5664035","带我走","yc","https://chuangshicdn.data.mvbox.cn/music/yc/17/07/09/17070915564195148828.mp3"],["5494725","恋你在红尘","yc","https://chuangshicdn.data.mvbox.cn/music/yc/17/04/18/17041813474447685269.mp3"],["5422299","想你的夜晚","yc","https://chuangshicdn.data.mvbox.cn/music/yc/17/03/16/17031613194205331397.mp3"],["5401024","我在梦中来到你身旁","yc","https://chuangshicdn.data.mvbox.cn/music/yc/17/03/06/17030607430219242286.mp3"],["5773648","我等你在美丽的松山湖","yc","https://chuangshicdn.data.mvbox.cn/music/yc/17/09/09/17090915344328405735.mp3"],["5714251","新一曲红尘-对唱","yc","https://chuangshicdn.data.mvbox.cn/music/yc/17/08/08/17080815275265514154.mp3"],["5897186","永相恋","yc","https://chuangshicdn.data.mvbox.cn/music/yc/17/11/22/17112205571372340254.mp3"],["6376111","爱过痛过我不能忘记你","yc","https://chuangshicdn.data.mvbox.cn/music/yc/18/10/18/18101818504663537678.mp3"],["5349821","竹篱笆外野菊花","yc","https://chuangshicdn.data.mvbox.cn/music/yc/17/02/09/17020906491439453425.mp3"],["5534029","轮回的宿缘","yc","https://chuangshicdn.data.mvbox.cn/music/yc/17/05/08/17050807494514597998.mp3"],["5852743","隐喻阡陌","yc","https://chuangshicdn.data.mvbox.cn/music/yc/17/10/24/17102412233746302785.mp3"],["5689556","青墨残","yc","https://chuangshicdn.data.mvbox.cn/music/yc/17/07/25/17072509590656244706.mp3"],["5447466","青墨残","yc","https://chuangshicdn.data.mvbox.cn/music/yc/17/03/28/17032815483286114423.mp3"],["2291605","乡村请柬伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/15/06/02/15060207563569984712.mp3"],["5366784","今天特别想你伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/17/02/17/17021712543045003783.mp3"],["531415","何日与君长相守","bz","https://chuangshicdn.data.mvbox.cn/music/bz/13/10/12/13101208350515120061.mp3"],["531418","何日与君长相守(有念白）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/13/10/12/13101208381838243657.mp3"],["498816","你不离我不弃（伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/13/08/24/13082421402016466802.mp3"],["511086","你不离我不弃（男伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/13/09/12/13091209241824375173.mp3"],["564659","如风（女和声伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/13/11/18/13111805440980847562.mp3"],["564660","如风（男伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/13/11/18/13111805475811600394.mp3"],["2373410","对你一网情深（和声伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/15/06/23/15062314081395810336.mp3"],["2327725","广州美丽的邂逅伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/15/06/11/15061116131907989886.mp3"],["511088","梁祝情歌（和声伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/13/09/12/13091209284421985952.mp3"],["511144","梁祝情歌（有女声伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/13/09/12/13091211262887044612.mp3"],["511143","梁祝情歌（有男声伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/13/09/12/13091211234082613316.mp3"],["5014218","爱你不变男伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/16/09/04/16090420565868551739.mp3"],["547431","爱情真的有营养（和声伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/13/10/30/13103009485735671797.mp3"],["547428","爱情真的有营养（纯伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/13/10/30/13103009434531964540.mp3"],["2482414","老公（和声伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/15/07/22/15072207573960555567.mp3"],["2580773","花千古 男伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/15/08/18/15081806015469102332.mp3"],["2504688","花千骨（和声伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/15/07/28/15072808561802896424.mp3"],["2580775","那片思念伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/15/08/18/15081806054800829819.mp3"]]},{"u":"7056217","n":"安东阳","i":"https://images.51vv.com/upload/sod/artist/Music/18/06/1528702729766.jpg","s":[["4827158","今生的唯一","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/06/27/16062715385875101103.mp3"],["4636344","你开心所以我快乐","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/04/26/16042618010552469666.mp3"],["4683572","你开心所以我快乐DJ","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/05/11/16051122581920359547.mp3"],["4735346","十八年","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/05/27/16052719552490531502.mp3"],["4757198","十八年-DJ版","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/06/03/16060318241193305732.mp3"],["2745906","安东阳&张怡诺-甘心情愿爱着你-DJ何鹏3","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/09/23/15092312591415986800.mp3"],["4558238","安东阳-飘雨的秋","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/04/02/16040214362054251353.mp3"],["2138969","安东阳VS慕容晓晓-红尘有缘-DJ何鹏","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/04/22/15042221201710812198.mp3"],["4908915","安东阳＆司徒兰芳－盼情缘","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/07/26/16072616030880635750.mp3"],["5040352","情暖一生-安东阳VS东方红艳","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/09/16/16091611482380718490.mp3"],["4458374","愿吉祥-安东阳&云泉法师","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/03/03/16030314580723882548.mp3"],["5678388","爱情把头-安东阳","yc","https://chuangshicdn.data.mvbox.cn/music/yc/17/07/18/17071812365732218952.mp3"],["5669405","爱是我给你的一片天-安东阳","yc","https://chuangshicdn.data.mvbox.cn/music/yc/17/07/12/17071220093798391054.mp3"],["2745891","甘心情愿爱着你-安东阳&张怡诺","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/09/23/15092312560839157607.mp3"],["4908920","盼情缘DJ版","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/07/26/16072616052628343774.mp3"],["2129546","红尘有缘","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/04/20/15042010032337867364.mp3"],["5197077","红尘私语","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/11/24/16112417332703240070.mp3"],["1519818","红尘蝶恋","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/11/19/14111911595579815920.mp3"],["5313646","美丽的遇见","yc","https://chuangshicdn.data.mvbox.cn/music/yc/17/01/17/17011716443930309293.mp3"],["2634411","语花蝶-安东阳VS樊桐舟","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/08/24/15082410184751996566.mp3"],["4827171","-今生的唯一纯伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/16/06/27/16062715442807631588.mp3"],["4827230","今生的唯一缺女声伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/16/06/27/16062715572635965513.mp3"],["4827227","今生的唯一缺男声伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/16/06/27/16062715561826262211.mp3"],["4683590","你开心所以我快乐-Dj伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/16/05/11/16051123063955184077.mp3"],["4908927","安东阳&司徒兰芳-盼情缘缺男声伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/16/07/26/16072616081714089281.mp3"],["4757165","安东阳-十八年-DJ何鹏(伴奏)","bz","https://chuangshicdn.data.mvbox.cn/music/bz/16/06/03/16060318165583149874.mp3"],["4757401","安东阳-十八年伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/16/06/03/client16060319385948826956.mp3"],["5040358","安东阳VS东方红艳-情暖一生缺女伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/16/09/16/16091611552727851222.mp3"],["4647762","安东阳VS司徒兰芳-你开心所以我快乐缺女生伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/16/04/30/16043011011180366390.mp3"],["5197084","安东阳－红尘私语伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/16/11/24/16112417365849834617.mp3"],["5040354","情暖一生-纯伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/16/09/16/16091611522244987928.mp3"],["5040356","情暖一生-缺男伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/16/09/16/16091611535874928088.mp3"],["5678392","爱情把头-伴奏-安东阳","bz","https://chuangshicdn.data.mvbox.cn/music/bz/17/07/18/17071812441587867911.mp3"],["5669525","爱是我给你的一片天伴奏-安东阳","bz","https://chuangshicdn.data.mvbox.cn/music/bz/17/07/12/17071221235791850394.mp3"],["4908939","盼情缘-DJ伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/16/07/26/16072616112968672715.mp3"],["4908924","盼情缘纯伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/16/07/26/16072616063461387186.mp3"],["4908934","盼情缘缺女声伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/16/07/26/16072616095205985606.mp3"],["5319641","美丽的遇见纯伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/17/01/20/client17012021515167512693.mp3"],["5319644","美丽的遇见缺女声伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/17/01/20/client17012021523507093363.mp3"],["5319649","美丽的遇见缺男声伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/17/01/20/client17012021535989438993.mp3"]]},{"u":"417202933","n":"寂悸","i":"https://images.51vv.com/upload/sod/artist/Music/14/12/1419822491317.jpg","s":[["2317330","他不是我的","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/06/08/15060822482594059504.mp3"],["5195721","你是我今生的唯一 (路童&寂悸）","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/11/23/16112321483922190256.mp3"],["2527851","再爱","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/08/03/15080312233788543443.mp3"],["4187200","凌晨还有谁没睡","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/12/16/15121622374744109809.mp3"],["5095747","剃度相忘","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/10/10/16101012155334747063.mp3"],["5429471","听说的幸福","yc","https://chuangshicdn.data.mvbox.cn/music/yc/17/03/19/17031920124312303812.mp3"],["2450189","夕夏花","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/07/12/15071222225957218090.mp3"],["4622623","寂寞女神","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/04/22/16042214271756268963.mp3"],["4569945","我爱你你却想着她","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/04/06/16040608193145558523.mp3"],["5483565","手机好还是电脑好","yc","https://chuangshicdn.data.mvbox.cn/music/yc/17/04/13/17041312425011091791.mp3"],["2759871","梨花雪","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/09/27/15092712375949562235.mp3"],["2862710","爱你爱到放弃你","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/10/25/15102522095018308022.mp3"],["5483589","爱河-----寂悸","yc","https://chuangshicdn.data.mvbox.cn/music/yc/17/04/13/17041312560542061705.mp3"],["4879185","絕唱西湖","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/07/16/16071614272214995449.mp3"],["2030021","若天不老","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/03/26/15032611243999491419.mp3"],["4879383","要爱就爱一辈子+秦博+寂悸","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/07/16/16071615222553204142.mp3"],["2200480","请抱紧我一点","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/05/09/15050911032558375037.mp3"],["5158580","醉三秋","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/11/06/16110621154429517933.mp3"],["2709482","问天涯","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/09/13/15091313423803109996.mp3"],["5267979","鸳鸯戏水","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/12/27/16122714371848612032.mp3"],["2317336","他不是我的伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/15/06/08/15060822545250387431.mp3"],["5195725","你是我今生的唯一（路童&寂悸）伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/16/11/23/16112321511221294572.mp3"],["2527854","再爱（伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/15/08/03/15080312275637783289.mp3"],["4191660","凌晨还有谁没睡伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/15/12/17/15121721562893559797.mp3"],["5095751","剃度相忘（娱乐伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/16/10/10/16101012240800994041.mp3"],["5429473","听说的幸福（伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/17/03/19/17031920162445837173.mp3"],["2450200","夕夏花伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/15/07/12/15071222272451716184.mp3"],["4622627","寂寞女神（伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/16/04/22/16042214291963705024.mp3"],["4569948","我爱你你却想着她（伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/16/04/06/16040608235130345315.mp3"],["5483569","手机好还是电脑好(伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/17/04/13/17041312473770686985.mp3"],["2759880","梨花雪（和声伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/15/09/27/15092712403513235987.mp3"],["2862722","爱你爱到放弃你伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/15/10/25/15102522140320427157.mp3"],["5483584","爱河-和声伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/17/04/13/17041312532475434181.mp3"],["4879203","绝唱西湖伴奏民用","bz","https://chuangshicdn.data.mvbox.cn/music/bz/16/07/16/16071614333283045564.mp3"],["2030027","若天不老伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/15/03/26/15032611272184553268.mp3"],["4879394","要爱就爱一辈子伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/16/07/16/16071615283159101175.mp3"],["2200484","请抱紧我一点（伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/15/05/09/15050911050909663845.mp3"],["5158614","醉三秋（娱乐伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/16/11/06/16110621243478277704.mp3"],["2709487","问天涯（女伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/15/09/13/15091313462212300201.mp3"],["5267934","鸳鸯戏水-寂悸带和声伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/16/12/27/16122714204692878410.mp3"]]},{"u":"408426251","n":"张可儿","i":"https://images.51vv.com/upload/sod/artist/Music/17/03/1488515150480.jpg","s":[["4666442","《爱是一首歌》（演唱：严龙VS张可儿）","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/05/06/16050614531656187007.mp3"],["4075124","一个人的情人节（演唱：张可儿）","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/11/20/15112020394385406584.mp3"],["786663","今晚怎么买","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/06/25/14062521530245139826.mp3"],["766688","偶遇情缘","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/06/11/14061115281959178939.mp3"],["4666416","如果能再见（演唱：张可儿）","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/05/06/16050614423820114257.mp3"],["2193222","左眼泪右眼笑 (演唱：张可儿）","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/05/07/15050715432346170961.mp3"],["867654","张可儿《今生相约》","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/08/02/client14080212551219073382.mp3"],["996463","我无心伤害谁","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/09/28/14092822260763854986.mp3"],["2338731","我是你的玫瑰","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/06/14/15061414402216869199.mp3"],["4666391","放下爱情放不下你（演唱：张可儿）","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/05/06/16050614315226511041.mp3"],["2528160","没有你的世界爱是黑白 (演唱：张可儿）","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/08/03/client15080313565312339348.mp3"],["2338708","爱就万分之一","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/06/14/15061414331072171912.mp3"],["4010866","爱情没有对和错 （演唱：张可儿）","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/11/05/15110523502064889823.mp3"],["739496","男神你爱谁","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/05/21/14052114250198944154.mp3"],["2815200","相思纹（演唱：张可儿）","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/10/13/client15101313390003616774.mp3"],["1747230","羊先生","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/01/02/client15010218064653285785.mp3"],["5415795","蓝色雨","yc","https://chuangshicdn.data.mvbox.cn/music/yc/17/03/13/17031310590888103363.mp3"],["4269694","记住爱","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/01/06/16010615271925654058.mp3"],["2428927","说再见的时候 (演唱：张可儿）","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/07/07/15070715121503923857.mp3"],["715940","青梅竹马","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/04/29/14042919444395804350.mp3"],["4075135","一个人的情人节 伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/15/11/20/15112020422673391214.mp3"],["786678","今晚怎么买","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/06/25/14062521555434819643.mp3"],["867676","今生相约 伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/08/02/client14080213062936582163.mp3"],["739537","元芳","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/05/21/14052114513274809281.mp3"],["4666462","如果能再见 伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/16/05/06/16050614584632568809.mp3"],["2193253","左眼泪右眼笑 伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/15/05/07/15050715514435576873.mp3"],["996473","我无心伤害谁 伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/09/28/14092822322641656851.mp3"],["2338737","我是你的玫瑰 伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/15/06/14/15061414424092132389.mp3"],["4666453","放下爱情放不下你 伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/16/05/06/16050614555573373632.mp3"],["2528255","没有你的世界爱是黑白 伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/15/08/03/15080314232380807081.mp3"],["739588","爱你一百岁","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/05/21/14052115340267479843.mp3"],["2338723","爱就万分之一 伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/15/06/14/15061414385654231279.mp3"],["739571","爱情伤悲","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/05/21/14052115264830960224.mp3"],["739576","爱情来点赞","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/05/21/14052115293106762565.mp3"],["4666469","爱是一首歌 伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/16/05/06/16050615004404351320.mp3"],["739520","男神你爱谁","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/05/21/14052114430351745670.mp3"],["2815216","相思纹 伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/15/10/13/15101313424902596810.mp3"],["739581","美丽姑娘花一样","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/05/21/14052115320024446811.mp3"],["2428941","说再见的时候","bz","https://chuangshicdn.data.mvbox.cn/music/bz/15/07/07/15070715191138550466.mp3"],["739653","黎花带雨","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/05/21/14052116112365703060.mp3"]]},{"u":"1206851","n":"晓月","i":"https://images.51vv.com/upload/sod/artist/Music/14/04/1397718384228.jpg","s":[["7034945","为何痴情总被无情伤（晓月）","yc","https://chuangshicdn.data.mvbox.cn/music/yc/20/03/02/20030220104641432724.mp3"],["6688947","五月的誓言（晓月）","yc","https://chuangshicdn.data.mvbox.cn/music/yc/19/06/06/19060610472784489309.mp3"],["7910213","冬季来思茅淋淋雨","yc","https://chuangshicdn.data.mvbox.cn/music/yc/21/12/26/21122621193404562610.mp3"],["6913189","凌晨半点的咖啡屋（晓月）","yc","https://chuangshicdn.data.mvbox.cn/music/yc/19/11/26/19112622161593894849.mp3"],["7047654","别样的情人节（晓月）","yc","https://chuangshicdn.data.mvbox.cn/music/yc/20/03/12/20031213234944349157.mp3"],["6705017","回眸故乡（晓月）","yc","https://chuangshicdn.data.mvbox.cn/music/yc/19/06/17/19061717220945868704.mp3"],["6923305","姐姐我想你（晓月）","yc","https://chuangshicdn.data.mvbox.cn/music/yc/19/12/04/19120420294410742242.mp3"],["7065150","往事擦肩 晓月","yc","https://chuangshicdn.data.mvbox.cn/music/yc/20/03/24/20032421425592904347.mp3"],["7029151","感情的世界不再有你（晓月）","yc","https://chuangshicdn.data.mvbox.cn/music/yc/20/02/27/20022715533068497236.mp3"],["6947877","把你的手给我（晓月）","yc","https://chuangshicdn.data.mvbox.cn/music/yc/19/12/24/19122410365532757197.mp3"],["6947477","旧时光（晓月）","yc","https://chuangshicdn.data.mvbox.cn/music/yc/19/12/23/19122321512964593230.mp3"],["8043708","是你是你全都是你","yc","https://chuangshicdn.data.mvbox.cn/music/yc/22/05/14/22051414225001223781.mp3"],["6996804","有你就有平安（晓月）","yc","https://chuangshicdn.data.mvbox.cn/music/yc/20/02/06/20020618020541876314.mp3"],["7052360","梦的地方有你陪（晓月）","yc","https://chuangshicdn.data.mvbox.cn/music/yc/20/03/16/20031609451494308619.mp3"],["6889614","爱过无悔（晓月）","yc","https://chuangshicdn.data.mvbox.cn/music/yc/19/11/07/19110714082693140032.mp3"],["6853414","离开我并非你本意（晓月）","yc","https://chuangshicdn.data.mvbox.cn/music/yc/19/10/11/19101121555698130840.mp3"],["6977808","给我们的六十岁（晓月）","yc","https://chuangshicdn.data.mvbox.cn/music/yc/20/01/17/20011722220056493539.mp3"],["7881768","这半天边","yc","https://chuangshicdn.data.mvbox.cn/music/yc/21/12/02/21120215552490401794.mp3"],["6973738","远方的你今夜可好（晓月）","yc","https://chuangshicdn.data.mvbox.cn/music/yc/20/01/14/20011408085943642187.mp3"],["7447742","雨巷美江南","yc","https://chuangshicdn.data.mvbox.cn/music/yc/21/01/12/21011223285567574551.mp3"],["102650","把爱藏起来","bz","https://chuangshicdn.data.mvbox.cn/d/music/bz/11/08/05/11080510594021.mp3"],["101776","爱上你也爱上寂寞","bz","https://chuangshicdn.data.mvbox.cn/d/music/bz/11/08/02/11080212331867.mp3"],["102116","爱上你伤了我","bz","https://chuangshicdn.data.mvbox.cn/d/music/bz/11/08/03/11080312181620.mp3"],["101770","爱人你不要哭泣","bz","https://chuangshicdn.data.mvbox.cn/d/music/bz/11/08/02/11080212215040.mp3"],["100940","爱你是我不该犯的错","bz","https://chuangshicdn.data.mvbox.cn/d/music/bz/11/07/30/11073021501195.mp3"],["100744","爱你是留给我自己的伤","bz","https://chuangshicdn.data.mvbox.cn/d/music/bz/11/07/30/11073012250842.mp3"],["100746","爱你的心永不后悔","bz","https://chuangshicdn.data.mvbox.cn/d/music/bz/11/07/30/11073012272359.mp3"],["102209","爱像风筝断了线","bz","https://chuangshicdn.data.mvbox.cn/d/music/bz/11/08/03/11080317162331.mp3"],["102636","爱在一起","bz","https://chuangshicdn.data.mvbox.cn/d/music/bz/11/08/05/1108050952594.mp3"],["102119","爱太累","bz","https://chuangshicdn.data.mvbox.cn/d/music/bz/11/08/03/11080312330612.mp3"],["101772","爱如空气","bz","https://chuangshicdn.data.mvbox.cn/d/music/bz/11/08/02/11080212231970.mp3"],["101774","爱如退潮","bz","https://chuangshicdn.data.mvbox.cn/d/music/bz/11/08/02/11080212285527.mp3"],["100737","爱恨情仇","bz","https://chuangshicdn.data.mvbox.cn/d/music/bz/11/07/30/11073012031757.mp3"],["100941","爱情不是泡泡糖","bz","https://chuangshicdn.data.mvbox.cn/d/music/bz/11/07/30/11073021514433.mp3"],["100942","爱情的月亮","bz","https://chuangshicdn.data.mvbox.cn/d/music/bz/11/07/30/11073021543024.mp3"],["100945","爱情空城","bz","https://chuangshicdn.data.mvbox.cn/d/music/bz/11/07/30/11073021555933.mp3"],["102206","爱我别离开我","bz","https://chuangshicdn.data.mvbox.cn/d/music/bz/11/08/03/11080317065738.mp3"],["102207","爱我就不要伤害我","bz","https://chuangshicdn.data.mvbox.cn/d/music/bz/11/08/03/11080317081566.mp3"],["100739","爱或离开","bz","https://chuangshicdn.data.mvbox.cn/d/music/bz/11/07/30/11073012090622.mp3"],["100740","爱难以诉说","bz","https://chuangshicdn.data.mvbox.cn/d/music/bz/11/07/30/11073012115656.mp3"]]},{"u":"1980449","n":"波拉","i":"https://images.51vv.com/upload/sod/artist/Music/17/03/1488512010048.jpg","s":[["5919245","不要说我坏","yc","https://chuangshicdn.data.mvbox.cn/music/yc/17/12/06/17120600254025551620.mp3"],["5302790","亲爱的我又想你了","yc","https://chuangshicdn.data.mvbox.cn/music/yc/17/01/12/17011201360897925327.mp3"],["5155482","今生只为遇见你（对唱版）","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/11/05/16110518194664211877.mp3"],["6286395","你是我无法着陆的星球","yc","https://chuangshicdn.data.mvbox.cn/music/yc/18/08/14/18081406391786780932.mp3"],["6044487","你的真情我难辨黑白","yc","https://chuangshicdn.data.mvbox.cn/music/yc/18/03/04/18030413151028453102.mp3"],["5551261","再让我为你醉一回","yc","https://chuangshicdn.data.mvbox.cn/music/yc/17/05/16/17051612391684569981.mp3"],["6175392","午夜的卡布奇诺","yc","https://chuangshicdn.data.mvbox.cn/music/yc/18/06/06/18060617430567026952.mp3"],["5279379","南无阿弥陀佛","yc","https://chuangshicdn.data.mvbox.cn/music/yc/17/01/01/17010113324343248017.mp3"],["5150821","命中注定爱上你","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/11/03/16110313255693329497.mp3"],["5150826","命中注定爱上你DJ","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/11/03/16110313281841809542.mp3"],["5150831","命中注定爱上你（广场舞曲）","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/11/03/16110313294789964675.mp3"],["5971133","天上不会掉馅饼","yc","https://chuangshicdn.data.mvbox.cn/music/yc/18/01/08/18010812502339667466.mp3"],["5884295","恋上微信恋上你","yc","https://chuangshicdn.data.mvbox.cn/music/yc/17/11/13/17111315381055312566.mp3"],["6383120","我会永远永远爱着你","yc","https://chuangshicdn.data.mvbox.cn/music/yc/18/10/23/18102320474063670663.mp3"],["5645204","爸爸的宝贝","yc","https://chuangshicdn.data.mvbox.cn/music/yc/17/06/29/17062916530313651245.mp3"],["6411983","穷小子","yc","https://chuangshicdn.data.mvbox.cn/music/yc/18/11/14/18111416162441430578.mp3"],["6175396","舍不得你哭","yc","https://chuangshicdn.data.mvbox.cn/music/yc/18/06/06/18060617460793877739.mp3"],["5587258","花海莲溪","yc","https://chuangshicdn.data.mvbox.cn/music/yc/17/06/01/17060114294063397380.mp3"],["5150217","这些年你过的怎么样","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/11/03/16110300063270368542.mp3"],["9126220","重生写愿望","yc","https://chuangshicdn.data.mvbox.cn/music/yc/25/03/09/25030916582880180492.mp3"],["4916255","不休（伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/16/07/29/16072900165581722870.mp3"],["5919249","不要说我坏（伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/17/12/06/17120600283108187534.mp3"],["5302792","亲爱的我又想你了（伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/17/01/12/17011201383825888985.mp3"],["5150230","今生只为遇见你（缺男声伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/16/11/03/16110300131208409882.mp3"],["6286397","你是我无法着陆的星球（伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/18/08/14/18081406405272836531.mp3"],["6044489","你的真情我难辨黑白（伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/18/03/04/18030413165552839317.mp3"],["5551274","再让我为你醉一回（伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/17/05/16/17051612444080191540.mp3"],["6175394","午夜的卡布奇诺","bz","https://chuangshicdn.data.mvbox.cn/music/bz/18/06/06/18060617441566353848.mp3"],["5279381","南无阿弥陀佛（伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/17/01/01/17010113341295530724.mp3"],["5150823","命中注定爱上你（伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/16/11/03/16110313272242483412.mp3"],["5971136","天上不会掉馅饼（伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/18/01/08/18010812540380636693.mp3"],["4908890","天上人间（伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/16/07/26/16072615515721725511.mp3"],["5884299","恋上微信恋上你（伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/17/11/13/17111315395694971252.mp3"],["6383124","我会永远永远爱着你（伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/18/10/23/18102320494605591802.mp3"],["5645209","爸爸的宝贝（伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/17/06/29/17062916553683956732.mp3"],["6411987","穷小子（伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/18/11/14/18111416185376107175.mp3"],["6175398","舍不得你哭","bz","https://chuangshicdn.data.mvbox.cn/music/bz/18/06/06/18060617473063668684.mp3"],["5587267","花海莲溪（伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/17/06/01/17060114343177579546.mp3"],["5150220","这些年你过的怎么样（伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/16/11/03/16110300093031157078.mp3"],["9126223","重生写愿望","bz","https://chuangshicdn.data.mvbox.cn/music/bz/25/03/09/25030917023753563255.mp3"]]},{"u":"415843605","n":"王馨","i":"https://images.51vv.com/upload/sod/artist/Music/16/10/1476772927773.jpg","s":[["4788670","今生为你着迷（王馨VS石雪峰）","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/06/14/16061400034452927001.mp3"],["5119771","你怎么让我忘记（王馨）","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/10/20/16102013335482687416.mp3"],["5058923","你的唇上留着谁的温度(王馨)","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/09/23/16092323002629161783.mp3"],["4390887","你给的幸福【王馨】发行版","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/02/10/16021009344757173230.mp3"],["5082373","微信摇一摇(王馨DJ版)","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/10/04/16100409522312348582.mp3"],["2866750","想让雨滴问问你（王馨DJ版）","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/10/26/15102622150067563906.mp3"],["4524221","我们说好的(王馨)","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/03/22/16032212513932813633.mp3"],["4460717","我嫁的不是我最爱的人【王馨发行版】","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/03/04/16030410190153871614.mp3"],["5110732","我用相思等你 (王馨)","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/10/16/16101613340072372828.mp3"],["4749035","暖暖的幸福 王馨","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/05/31/16053122550085209496.mp3"],["4460714","暖暖的爱 王馨DJ版","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/03/04/16030410162154250021.mp3"],["4390885","暖暖的爱【王馨】发行版","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/02/10/16021009322652895649.mp3"],["5183007","桃花渡口( 王馨 发行版)","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/11/18/16111809514463623915.mp3"],["4561711","没有结果的结果 【王馨DJ】于幻制作","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/04/03/16040316562028344718.mp3"],["5091380","爱情天注定（王馨）","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/10/08/16100810564047925257.mp3"],["4532915","爱把我包围 【王馨DJ】","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/03/25/16032500030841445942.mp3"],["5182994","爱谁谁谁(王馨)","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/11/18/16111809493634176785.mp3"],["4117563","玩手机 DJ版【王馨】Q月制作","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/11/30/15113020185166115816.mp3"],["4100200","玩手机（王馨）","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/11/26/15112616191156289150.mp3"],["4735558","等你到下一个轮回（王馨 石雪峰）","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/05/27/16052721003972756818.mp3"],["2586931","为何伤我的心-DJ何鹏(王馨伴奏)","bz","https://chuangshicdn.data.mvbox.cn/music/bz/15/08/19/15081920401159510943.mp3"],["1778065","亲爱的你在哪里(和声纯伴奏)","bz","https://chuangshicdn.data.mvbox.cn/music/bz/15/01/11/15011101005734141858.mp3"],["2866734","亲爱的（王馨伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/15/10/26/15102622103955686155.mp3"],["2020718","今生爱你到永久-女声伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/15/03/23/15032322255669769661.mp3"],["1757113","你不再是我最爱的人（女伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/15/01/05/15010513105025771019.mp3"],["5119774","你怎么让我忘记MMO","bz","https://chuangshicdn.data.mvbox.cn/music/bz/16/10/20/16102013361418257510.mp3"],["5058935","你的唇上留着谁的温度 （王馨伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/16/09/23/16092323021849229739.mp3"],["2586950","北江美-DJ何鹏（王馨伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/15/08/19/15081920432989552809.mp3"],["2866738","只要你幸福就好（王馨伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/15/10/26/15102622121373904749.mp3"],["2866744","想让雨滴问问你（DJ伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/15/10/26/15102622133287248231.mp3"],["2586876","想让雨滴问问你（王馨伴奏）有_独白","bz","https://chuangshicdn.data.mvbox.cn/music/bz/15/08/19/15081920332452332652.mp3"],["5110739","我用相思等你（伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/16/10/16/16101613384761472310.mp3"],["1765586","爱到心难收-女声原版伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/15/01/07/15010717401079440282.mp3"],["5091385","爱情天注定（伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/16/10/08/16100810583532683399.mp3"],["1486022","爱过你真的不后悔（王馨伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/11/09/14110900104702233895.mp3"],["2586922","王馨-爱情36度8-DJ何鹏(伴奏)","bz","https://chuangshicdn.data.mvbox.cn/music/bz/15/08/19/15081920391607326633.mp3"],["4100335","玩手机（王馨伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/15/11/26/15112616493818048770.mp3"],["1664097","美丽的谎言（女伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/12/12/14121209315029375126.mp3"],["2586902","背叛的借口【和声女伴奏】","bz","https://chuangshicdn.data.mvbox.cn/music/bz/15/08/19/15081920364724290533.mp3"],["2054407","触不到你的温柔（女伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/15/04/01/15040109513497811632.mp3"]]},{"u":"3769206","n":"紫海","i":"https://images.51vv.com/upload/sod/artist/Music/14/06/1403857076992.jpg","s":[["945232","你是我的药","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/09/06/14090618103862600777.mp3"],["794584","你是我这一生中最爱的那个人(DJ女版)","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/06/29/14062913091141537710.mp3"],["847385","哎呀我的爱","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/07/22/14072222073121739204.mp3"],["880808","哎呀我的爱【DJ】","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/08/09/14080911493081977803.mp3"],["935978","大家一起嗨","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/09/02/14090220223404525421.mp3"],["800145","我的减肥女友","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/07/01/14070117103926928603.mp3"],["794638","手机爱情（女版）","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/06/29/14062913340882200612.mp3"],["794569","残酷的离别","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/06/29/14062913023033562408.mp3"],["875175","神曲","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/08/06/14080622315007713285.mp3"],["765850","紫海-你是我这一生中最爱的那个人（DJ）","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/06/10/14061021211730968748.mp3"],["760225","紫海-同样","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/06/06/14060613245970230480.mp3"],["1485357","紫海-噼里啪啦过年啦","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/11/08/14110820330991246630.mp3"],["2149313","紫海-如果别人怀里有你想要的自由（别回头让你走）","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/04/25/15042517161575414217.mp3"],["1863948","紫海-开门大发财","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/02/04/15020421205347163364.mp3"],["756278","紫海-我的减肥女友（DJ）","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/06/02/14060221490779888679.mp3"],["2336450","紫海-最难过最寂寞总是自己","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/06/13/15061320341329860971.mp3"],["2274944","紫海-男人赚钱给女人花","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/05/28/15052821220149905319.mp3"],["988112","紫海-让你枕着我的歌声入眠","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/09/25/14092513185882947140.mp3"],["988092","紫海-谁是谁的谁","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/09/25/14092513112211596174.mp3"],["766893","紫海-车行之王","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/06/11/14061118113878879925.mp3"],["675846","你是我这一生中最爱的那个人","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/03/22/14032216102228623777.mp3"],["766881","你是我这一生中最爱的那个人(DJ)","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/06/11/14061118063664579295.mp3"],["766887","你是我这一生中最爱的那个人(女版DJ)","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/06/11/14061118081773023573.mp3"],["675835","快快说声我爱你","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/03/22/14032216023420445311.mp3"],["724793","快快说声我爱你dj","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/05/07/14050721495161214277.mp3"],["756280","我的减肥女友（DJ）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/06/02/14060221513326500609.mp3"],["766878","我的减肥女友（女版DJ）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/06/11/14061118013019519903.mp3"],["794574","残酷的离别","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/06/29/14062913043627359083.mp3"],["675830","爱上你是不是我错了","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/03/22/14032215582910197061.mp3"],["760230","紫海-同样","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/06/06/14060613264244027058.mp3"],["938143","紫海-大家一起嗨（伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/09/03/14090318232450383449.mp3"],["536944","紫海-屌丝情歌(DJ)","bz","https://chuangshicdn.data.mvbox.cn/music/bz/13/10/18/13101818470872185991.mp3"],["536954","紫海-我勒个去","bz","https://chuangshicdn.data.mvbox.cn/music/bz/13/10/18/13101818552449876762.mp3"],["749310","紫海-我的减肥女友","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/05/27/14052720152582189892.mp3"],["526209","紫海-手机爱情","bz","https://chuangshicdn.data.mvbox.cn/music/bz/13/10/04/13100416364331336468.mp3"],["536932","紫海-手机爱情（DJ）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/13/10/18/13101818344965570341.mp3"],["536948","紫海-爱的迷途","bz","https://chuangshicdn.data.mvbox.cn/music/bz/13/10/18/13101818500342526954.mp3"],["875182","紫海-神曲（伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/08/06/14080622350837878455.mp3"],["701080","紫海-谁来给我暖被窝","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/04/15/14041517285743580246.mp3"],["766896","紫海-车行之王","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/06/11/14061118123710941732.mp3"]]},{"u":"2949683","n":"蔡献华","i":"https://images.51vv.com/upload/sod/artist/Music/14/04/1397718491125.jpg","s":[["9422405","《老师》黄江作词。蔡献华作曲。温硕演唱。","yc","https://chuangshicdn.data.mvbox.cn/music/yc/25/11/19/25111912012532544141.mp3"],["9419880","《老师》黄江词 蔡献华曲！","yc","https://chuangshicdn.data.mvbox.cn/music/yc/25/11/17/25111709595089273767.mp4"],["9303399","下雨天 蔡献华","yc","https://chuangshicdn.data.mvbox.cn/music/yc/25/08/01/25080115531409641443.mp3"],["9315870","为你唱支歌-红蔷薇","yc","https://chuangshicdn.data.mvbox.cn/music/yc/25/08/13/25081316431232834607.mp3"],["9419886","九中合唱《我爱祖国 ，我爱党》黄江词，蔡献华曲","yc","https://chuangshicdn.data.mvbox.cn/music/yc/25/11/17/25111710030146011234.mp3"],["9365718","再为你唱一次蓝宝石-蔡献华","yc","https://chuangshicdn.data.mvbox.cn/music/yc/25/10/01/25100121441091925415.mp3"],["9311795","又下雨了 蔡献华","yc","https://chuangshicdn.data.mvbox.cn/music/yc/25/08/09/25080916414814385840.mp3"],["9324532","哈尔滨之恋 蔡献华","yc","https://chuangshicdn.data.mvbox.cn/music/yc/25/08/21/25082118414745858994.mp3"],["9324927","因为有爱 蔡献华献给胡雷一样的残疾朋友","yc","https://chuangshicdn.data.mvbox.cn/music/yc/25/08/22/25082210343915244569.mp3"],["9367779","我想和你成个家(梧桐雨组合)","yc","https://chuangshicdn.data.mvbox.cn/music/yc/25/10/04/25100403001206421712.mp3"],["9325263","我是女兵","yc","https://chuangshicdn.data.mvbox.cn/music/yc/25/08/22/25082217124001495549.mp3"],["9324817","爱笑的你 最后录音","yc","https://chuangshicdn.data.mvbox.cn/music/yc/25/08/22/25082203455580647510.mp3"],["9303353","爱笑的你 蔡献华","yc","https://chuangshicdn.data.mvbox.cn/music/yc/25/08/01/25080112134768841425.mp3"],["9324600","红薯花儿开 李佳颖蔡献","yc","https://chuangshicdn.data.mvbox.cn/music/yc/25/08/21/25082119270117873303.mp3"],["9569868","老师","yc","https://chuangshicdn.data.mvbox.cn/music/yc/26/03/18/26031810043468450963.mp3"],["9456195","老师 演唱：哈尔滨市阿城区第九中学 黄江词 蔡献华曲","yc","https://chuangshicdn.data.mvbox.cn/music/yc/25/12/11/25121118201790491980.mp4"],["9755732","蔡献华的好朋友，著名音乐人马山虎去世","yc","https://chuangshicdn.data.mvbox.cn/music/yc/26/08/22/26082208054433682989.mp4"],["9324848","警察之歌 蔡献华","yc","https://chuangshicdn.data.mvbox.cn/music/yc/25/08/22/25082209015694430683.mp3"],["9367781","这首歌儿送给你 (梧桐雨组合)","yc","https://chuangshicdn.data.mvbox.cn/music/yc/25/10/04/25100403011313535150.mp3"],["9313698","逆行者-蔡献华","yc","https://chuangshicdn.data.mvbox.cn/music/yc/25/08/11/25081110493660042672.mp3"],["9303403","下雨天伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/25/08/01/25080115543710171534.mp3"],["6861683","下雪了伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/19/10/17/19101716514406016719.mp3"],["7402460","为什么总让我如此难过伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/20/12/26/20122623405924688094.mp3"],["6929750","为你点首歌（回来我的爱续）伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/19/12/10/19121000491908239838.mp3"],["7883575","人生苦短伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/21/12/04/21120410145992526350.mp3"],["7883579","今夜在飘着雨伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/21/12/04/21120410163179106682.mp3"],["6764140","再为你唱一次蓝宝石 伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/19/07/28/19072808125143086774.mp3"],["9365720","再为你唱一次蓝宝石--吉他伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/25/10/01/25100121450883963953.mp3"],["9311797","又下雨了伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/25/08/09/25080916425759878890.mp3"],["7883583","哈尔滨之恋伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/21/12/04/21120410173888572562.mp3"],["7373975","想同学伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/20/12/14/20121412000914163942.mp3"],["7373971","我和孩子等你伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/20/12/14/20121411571999632315.mp3"],["7402641","江山如梦伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/20/12/27/20122711074466240797.mp3"],["9302269","漂泊伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/25/07/30/client25073023544813638192.mp3"],["9303355","爱笑的你伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/25/08/01/25080112145606718381.mp3"],["9302267","爱笑的你伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/25/07/30/client25073023535627123498.mp3"],["7373960","爱过的人不哭伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/20/12/14/20121411531402569439.mp3"],["7373965","离婚的女人伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/20/12/14/20121411554337444046.mp3"],["9569870","老师-旋律伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/26/03/18/26031810060624565927.mp3"],["8197060","阿城区实验外国语学校之歌伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/22/10/22/client22102219353669033604.mp3"]]},{"u":"419052621","n":"陈伟","i":"https://images.51vv.com/upload/sod/artist/Music/14/04/1397718221462.jpg","s":[["2110741","一生只牵你的手","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/04/15/15041514233695237808.mp3"],["852598","中国最强音","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/07/25/14072516410362372739.mp3"],["1055376","分手了别来打扰我","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/10/21/14102115360322873432.mp3"],["2695842","初衷","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/09/09/15090918360413091105.mp3"],["1055354","女人心 陈瑞发烧版","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/10/21/14102115301395948397.mp3"],["1470865","孤城简爱","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/11/03/14110310580935830797.mp3"],["2578790","情痴","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/08/17/15081716373808612289.mp3"],["2110715","我爱草原我爱你","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/04/15/15041514193159275000.mp3"],["1025560","抽身","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/10/11/14101110181005984895.mp3"],["2110733","揪心","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/04/15/15041514222873084032.mp3"],["804049","既然爱情留不住 刘冲","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/07/03/14070315184752552195.mp3"],["2110728","春天的盘缠","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/04/15/15041514215220377871.mp3"],["1470862","暖男","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/11/03/14110310571880432635.mp3"],["1055371","相思的债 陈瑞发烧版","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/10/21/14102115351874580210.mp3"],["1055357","老地方的雨 陈瑞发烧版","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/10/21/14102115310306177650.mp3"],["2578831","肩上的云","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/08/17/15081716453418844691.mp3"],["1055366","藕断丝连 陈瑞发烧版","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/10/21/14102115341912184191.mp3"],["2110711","谁说梅花没有泪","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/04/15/15041514183062261161.mp3"],["921857","这样也好 云菲菲","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/08/27/14082714470447405181.mp3"],["1055333","鱼和水的故事 陈瑞发烧版","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/10/21/14102115255846668857.mp3"],["2056014","不想回家的女人(乐器演奏版)","bz","https://chuangshicdn.data.mvbox.cn/music/bz/15/04/01/15040116305252324537.mp3"],["2056020","分手了别来打扰我(乐器演奏版)","bz","https://chuangshicdn.data.mvbox.cn/music/bz/15/04/01/15040116313931290813.mp3"],["622036","分手最痛快 李泽坚 伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/01/20/14012018434260835299.mp3"],["2056050","女人心(乐器演奏版)","bz","https://chuangshicdn.data.mvbox.cn/music/bz/15/04/01/15040116334664557130.mp3"],["2056006","情坎(乐器演奏版)","bz","https://chuangshicdn.data.mvbox.cn/music/bz/15/04/01/15040116301697963677.mp3"],["2056016","情歌好听却难唱(乐器演奏版)","bz","https://chuangshicdn.data.mvbox.cn/music/bz/15/04/01/15040116311596067073.mp3"],["645798","我的心中有一艘船（伴奏） 陈瑞","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/02/20/14022013381460371981.mp3"],["2055994","抽身(乐器演奏版)","bz","https://chuangshicdn.data.mvbox.cn/music/bz/15/04/01/15040116290445811693.mp3"],["644981","欲望都市（陈瑞） 伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/02/19/14021914045323112518.mp3"],["644960","永不相见（陈瑞） 伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/02/19/14021913495018883777.mp3"],["644963","爱你那么多（陈瑞） 伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/02/19/14021913513250690691.mp3"],["659655","爱我的人请你告诉我（张津涤） 伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/03/07/14030715142973827235.mp3"],["2056054","相思的债(乐器演奏版)","bz","https://chuangshicdn.data.mvbox.cn/music/bz/15/04/01/15040116365772743815.mp3"],["627241","看透爱情看透你 云菲菲","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/01/27/14012714452903899040.mp3"],["669720","继续孤独（张津涤） 伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/03/17/14031709513040520481.mp3"],["2056034","老地方的雨(乐器演奏版)","bz","https://chuangshicdn.data.mvbox.cn/music/bz/15/04/01/15040116321064533712.mp3"],["612154","老婆是天 伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/01/10/14011014014530598278.mp3"],["2056001","藕断丝连(乐器演奏版)","bz","https://chuangshicdn.data.mvbox.cn/music/bz/15/04/01/15040116294233464121.mp3"],["622038","越陷越深越心痛 李泽坚 -伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/01/20/14012018444278354125.mp3"],["2056056","鱼和水的故事(乐器演奏版)","bz","https://chuangshicdn.data.mvbox.cn/music/bz/15/04/01/15040116371418684542.mp3"]]},{"u":"3511319","n":"陈玉建","i":"https://images.51vv.com/upload/sod/artist/Music/17/03/1488511272565.jpg","s":[["1786867","一直往前闯 陈玉建VS木子","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/01/13/15011316254098668554.mp3"],["3999740","不老的回忆","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/11/03/15110314065874650623.mp3"],["1868755","喜气洋洋过大年","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/02/06/15020612540357733762.mp3"],["4662313","左手摸右手","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/05/05/16050508510749590853.mp3"],["2007563","忘了悲伤","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/03/20/15032015090905973276.mp3"],["5454159","情义好兄弟","yc","https://chuangshicdn.data.mvbox.cn/music/yc/17/03/31/17033110144075370010.mp3"],["2372733","我的小女人","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/06/23/15062310362326472542.mp3"],["1957721","月亮下面说出我爱你","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/03/07/15030720463547866536.mp3"],["4136499","永远爱你的","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/12/04/15120423102485010763.mp3"],["2315791","爱情么么哒","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/06/08/15060816381906674257.mp3"],["1629460","爱情在草原 夏兰","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/12/05/14120514365581606724.mp3"],["1724396","爱的旅程","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/12/27/14122719003638473408.mp3"],["1777505","甜蜜爱情","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/01/10/15011022055922512531.mp3"],["872359","生意兴隆","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/08/05/14080509212432310333.mp3"],["886003","生意兴隆 伴奏","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/08/11/14081117204931239595.mp3"],["4576724","等到山花开","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/04/08/16040811052712187610.mp3"],["886015","草原姑娘","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/08/11/14081117234561991945.mp3"],["2235836","让我一生爱着你","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/05/18/15051815400243839596.mp3"],["661323","说说爱情","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/03/09/14030900462821158238.mp3"],["766675","说说爱情 对唱版","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/06/11/14061115183527809277.mp3"],["1786870","一直往前闯 伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/15/01/13/15011316265932210532.mp3"],["2007570","忘了悲伤 伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/15/03/20/15032015105031632737.mp3"],["5454157","情义好兄弟 伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/17/03/31/17033110134350347660.mp3"],["2372745","我的小女人 伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/15/06/23/15062310403417707989.mp3"],["1746715","爱的旅程-缺女声","bz","https://chuangshicdn.data.mvbox.cn/music/bz/15/01/02/15010215210932564330.mp3"],["1746720","爱的旅程-缺男声","bz","https://chuangshicdn.data.mvbox.cn/music/bz/15/01/02/15010215214701747312.mp3"],["1777511","甜蜜爱情 纯伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/15/01/10/15011022085687225477.mp3"],["1777520","甜蜜爱情-缺女声","bz","https://chuangshicdn.data.mvbox.cn/music/bz/15/01/10/15011022103467060076.mp3"],["1777513","甜蜜爱情-缺男声","bz","https://chuangshicdn.data.mvbox.cn/music/bz/15/01/10/15011022093781462233.mp3"],["886063","生意兴隆 伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/08/11/14081117404252646012.mp3"],["273671","白头偕老 纯伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/12/10/07/12100709593661.mp3"],["273673","白头偕老-缺女声","bz","https://chuangshicdn.data.mvbox.cn/music/bz/12/10/07/12100710005889.mp3"],["273672","白头偕老-缺男声","bz","https://chuangshicdn.data.mvbox.cn/music/bz/12/10/07/12100710002115.mp3"],["4576728","等到山花开 伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/16/04/08/16040811062155985041.mp3"],["886060","草原姑娘 伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/08/11/14081117392621479953.mp3"],["513374","蒙圈了 伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/13/09/16/13091609465444540527.mp3"],["662066","说说爱情","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/03/09/14030920551654225738.mp3"],["766696","说说爱情 伴奏 缺女声","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/06/11/14061115321468057095.mp3"],["766691","说说爱情 伴奏 缺男声","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/06/11/14061115294835796080.mp3"],["766687","说说爱情 对唱版伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/06/11/14061115270314584085.mp3"]]},{"u":"402506794","n":"马山虎","i":"https://images.51vv.com/upload/sod/artist/19/03/9a938bfab32fda56612e320b648caea1.jpg","s":[["7745698","丁香姑娘","yc","https://chuangshicdn.data.mvbox.cn/music/yc/21/08/08/21080818585988327717.mp3"],["8357006","出轨的谎话","yc","https://chuangshicdn.data.mvbox.cn/music/yc/23/04/08/23040802113944313019.mp3"],["8564619","出轨的谎话（从新混音版）","yc","https://chuangshicdn.data.mvbox.cn/music/yc/23/10/09/23100916052847462858.mp3"],["7161946","吊金钟(民国风)","yc","https://chuangshicdn.data.mvbox.cn/music/yc/20/06/10/20061015561190905888.mp3"],["9536402","巷口守候","yc","https://chuangshicdn.data.mvbox.cn/music/yc/26/02/11/26021101100512955640.mp3"],["7161950","幸福的春天（最终成品）","yc","https://chuangshicdn.data.mvbox.cn/music/yc/20/06/10/20061016013142052869.mp3"],["8639368","我忙了个忙了个忙","yc","https://chuangshicdn.data.mvbox.cn/music/yc/23/12/19/23121916382593219210.mp3"],["8846270","我来过我很乖","yc","https://chuangshicdn.data.mvbox.cn/music/yc/24/06/18/24061813154810695426.mp3"],["8846264","我来过我很乖（民谣版）","yc","https://chuangshicdn.data.mvbox.cn/music/yc/24/06/18/24061813132830647628.mp3"],["8325508","我羊了个羊了个羊","yc","https://chuangshicdn.data.mvbox.cn/music/yc/23/03/07/23030705124092602700.mp3"],["7984439","扑棱蛾子","yc","https://chuangshicdn.data.mvbox.cn/music/yc/22/03/17/22031723370763711326.mp3"],["7408673","摄氏零度","yc","https://chuangshicdn.data.mvbox.cn/music/yc/20/12/29/20122914523610423518.mp3"],["9518188","有姐我心安","yc","https://chuangshicdn.data.mvbox.cn/music/yc/26/01/26/26012600352119014949.mp3"],["9518186","离家的苦MIX（最终成品）","yc","https://chuangshicdn.data.mvbox.cn/music/yc/26/01/26/26012600310177228638.mp3"],["8325512","老师(新版)","yc","https://chuangshicdn.data.mvbox.cn/music/yc/23/03/07/23030705202600892997.mp3"],["8564610","花盆里的草（从新混音版）真唢呐","yc","https://chuangshicdn.data.mvbox.cn/music/yc/23/10/09/23100915571676288580.mp3"],["8764007","落幕的遗憾","yc","https://chuangshicdn.data.mvbox.cn/music/yc/24/04/15/24041522434738743446.mp3"],["8764013","落幕的遗憾(竹笛音乐 )","yc","https://chuangshicdn.data.mvbox.cn/music/yc/24/04/15/24041522494813322448.mp3"],["8564606","赌今生(从混版)","yc","https://chuangshicdn.data.mvbox.cn/music/yc/23/10/09/23100915530767234749.mp3"],["7999283","赌今生-马山虎","yc","https://chuangshicdn.data.mvbox.cn/music/yc/22/03/31/22033122104709772262.mp3"],["7745701","丁香姑娘(官方伴奏)","bz","https://chuangshicdn.data.mvbox.cn/music/bz/21/08/08/21080819061367457503.mp3"],["4814576","七彩乐居（原版伴奏mp3）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/16/06/22/16062223174950417215.mp3"],["4814593","七彩乐居（女生伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/16/06/22/16062223201401546977.mp3"],["8357008","出轨的谎话（官方伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/23/04/08/23040802140883421091.mp3"],["7161954","吊金钟(原版伴奏)","bz","https://chuangshicdn.data.mvbox.cn/music/bz/20/06/10/20061016093381734437.mp3"],["6051603","女人别走（发行版女生伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/18/03/09/18030919452736727320.mp3"],["6051601","女人别走（成品原版伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/18/03/09/18030919434323718888.mp3"],["9536404","巷口守候（伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/26/02/11/26021101121799997143.mp3"],["7062964","平凡的感动（原版伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/20/03/23/20032318585719631611.mp3"],["7161952","幸福的春天（原版伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/20/06/10/20061016081264595938.mp3"],["8639371","我忙了个忙了个忙（伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/23/12/19/23121916405618710886.mp3"],["8846274","我来过我很乖（官方伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/24/06/18/24061813222312725145.mp3"],["8846272","我来过我很乖（木吉他伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/24/06/18/24061813212115012291.mp3"],["8325510","我羊了个羊了个羊（官方伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/23/03/07/23030705135773903741.mp3"],["7408783","摄氏零度（原版伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/20/12/29/20122915103671826858.mp3"],["9518192","有姐我心安","bz","https://chuangshicdn.data.mvbox.cn/music/bz/26/01/26/26012600423796773664.mp3"],["9518190","离家的苦","bz","https://chuangshicdn.data.mvbox.cn/music/bz/26/01/26/26012600404977071860.mp3"],["8325514","老师(官方伴奏)","bz","https://chuangshicdn.data.mvbox.cn/music/bz/23/03/07/23030705220890149217.mp3"],["8764017","落幕的遗憾(官方伴奏)","bz","https://chuangshicdn.data.mvbox.cn/music/bz/24/04/15/24041522505089024526.mp3"],["7999293","赌今生-伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/22/03/31/22033122125660648974.mp3"]]},{"u":"4087252","n":"高安","i":"https://images.51vv.com/upload/sod/artist/Music/17/03/1488513306705.jpg","s":[["4659962","一直爱着你","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/05/04/16050414161155922324.mp3"],["4533865","两个人的天地","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/03/25/16032514523064584797.mp3"],["4056261","你不来我不老","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/11/16/15111612542344354988.mp3"],["5557468","你是我最难舍的人","yc","https://chuangshicdn.data.mvbox.cn/music/yc/17/05/19/17051911250551219383.mp3"],["583648","勿忘你","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/09/13120909494051409345.mp3"],["2224579","南泥湾","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/05/15/15051512354231824913.mp3"],["775984","寻你启事","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/06/19/14061913135985493085.mp3"],["1737972","开门见喜","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/12/31/14123111552046067008.mp3"],["5887458","想你总是很甜蜜","yc","https://chuangshicdn.data.mvbox.cn/music/yc/17/11/15/17111516304335899368.mp3"],["5117926","我是否在你心中（正式版）","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/10/19/16101918063943332234.mp3"],["5117894","我是否在你心中（正式版）","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/10/19/16101918051030502014.mp3"],["4927609","明知道很爱你","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/08/02/16080211010765866336.mp3"],["4927615","明知道很爱你（高安&杨净宇）","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/08/02/16080211032587124239.mp3"],["4833073","梁祝情","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/06/29/16062914384529661922.mp3"],["5557470","爱上你的全世界","yc","https://chuangshicdn.data.mvbox.cn/music/yc/17/05/19/17051911264899213835.mp3"],["1977111","看透你","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/03/13/15031309141682458635.mp3"],["5004006","石斛花开","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/09/01/16090110370550510583.mp3"],["2376532","这一生的爱好好把握","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/06/24/15062409265198931899.mp3"],["5434349","高安&乌兰托娅-爱上你的全世界","yc","https://chuangshicdn.data.mvbox.cn/music/yc/17/03/22/17032214331566483636.mp3"],["990536","高安&云菲菲-梦醉荷塘","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/09/26/14092614044966896026.mp3"],["463140","《再见爱情》伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/13/07/08/13070811275022476210.mp3"],["775985","《寻你启事》伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/06/19/14061913162666422235.mp3"],["4659974","一直爱着你（伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/16/05/04/16050414192417878804.mp3"],["4533868","两个人的天地 -伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/16/03/25/16032514540594531389.mp3"],["4533871","两个人的天地-- 女生伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/16/03/25/16032514545668205513.mp3"],["5557473","伴奏-你是我最难舍的人","bz","https://chuangshicdn.data.mvbox.cn/music/bz/17/05/19/17051911280136964991.mp3"],["5887463","伴奏-想你总是很甜蜜","bz","https://chuangshicdn.data.mvbox.cn/music/bz/17/11/15/17111516335281759477.mp3"],["4927630","伴奏-明知道很爱你","bz","https://chuangshicdn.data.mvbox.cn/music/bz/16/08/02/16080211103552675190.mp3"],["4833075","伴奏-梁祝情","bz","https://chuangshicdn.data.mvbox.cn/music/bz/16/06/29/16062914392999368496.mp3"],["5557478","原版伴奏-爱上你的全世界","bz","https://chuangshicdn.data.mvbox.cn/music/bz/17/05/19/17051911284212951163.mp3"],["5434357","对唱伴奏-爱上你的全世界","bz","https://chuangshicdn.data.mvbox.cn/music/bz/17/03/22/17032214360881816711.mp3"],["1738137","开门见喜","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/12/31/14123112281378788073.mp3"],["4927638","有女声缺男声伴奏-明知道很爱你","bz","https://chuangshicdn.data.mvbox.cn/music/bz/16/08/02/16080211114540367230.mp3"],["4927633","有男声缺女声伴奏-明知道很爱你","bz","https://chuangshicdn.data.mvbox.cn/music/bz/16/08/02/16080211110213389306.mp3"],["5434353","独唱伴奏-爱上你的全世界","bz","https://chuangshicdn.data.mvbox.cn/music/bz/17/03/22/17032214352933912699.mp3"],["1977113","看透你","bz","https://chuangshicdn.data.mvbox.cn/music/bz/15/03/13/15031309151569444735.mp3"],["436623","缺女声伴奏-今生爱上你","bz","https://chuangshicdn.data.mvbox.cn/music/bz/13/06/04/13060410052787394478.mp3"],["2376542","这一生的爱好好把握 伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/15/06/24/15062409295737840320.mp3"],["4659989","（有女缺男伴奏）一直爱着你","bz","https://chuangshicdn.data.mvbox.cn/music/bz/16/05/04/16050414213709488298.mp3"],["4659985","（有男缺女伴奏）一直爱着你","bz","https://chuangshicdn.data.mvbox.cn/music/bz/16/05/04/16050414210620573329.mp3"]]},{"u":"4647153","n":"余润泽","i":"https://images.51vv.com/upload/sod/artist/Music/14/04/1397713181410.jpg","s":[["400911","DJ爱你爱到骨头里","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/04/19/13041920110879489705.mp3"],["5291242","不要拿我和他作比较","yc","https://chuangshicdn.data.mvbox.cn/music/yc/17/01/06/17010619283168677759.mp3"],["1552192","习大大爱着彭麻麻","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/11/24/14112409551704338394.mp3"],["304406","今晚真好","yc","https://chuangshicdn.data.mvbox.cn/music/yc/12/11/27/12112714242568.mp3"],["1818866","余润泽、肖夏非 - 乖羊羊与灰灰狼","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/01/22/15012221223451181396.mp3"],["582223","你是我大哥","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/07/13120716323222334829.mp3"],["304434","你的心事","yc","https://chuangshicdn.data.mvbox.cn/music/yc/12/11/27/12112714550368.mp3"],["832787","兄弟跟我走","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/07/15/14071516242541321095.mp3"],["304427","够了","yc","https://chuangshicdn.data.mvbox.cn/music/yc/12/11/27/12112714481896.mp3"],["304475","大爱无疆","yc","https://chuangshicdn.data.mvbox.cn/music/yc/12/11/27/12112715515719.mp3"],["657973","弄啥咧","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/03/05/14030519580754322934.mp3"],["317010","想不到连你都会走","yc","https://chuangshicdn.data.mvbox.cn/music/yc/12/12/19/12121919113579.mp3"],["545127","手机有毒","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/10/27/13102720290376398525.mp3"],["493960","手机有毒","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/08/18/13081812152674687304.mp3"],["337576","毛毛虫之恋","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/01/25/13012522335877.mp3"],["463285","爱情是个坏东西","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/07/08/13070814344211002867.mp3"],["749778","疯够了没有","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/05/28/14052809434289986188.mp3"],["445538","赔了命毁了情--余润泽","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/06/16/13061613171538591068.mp3"],["723059","赖孩与孬哥","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/05/07/14050714522572994224.mp3"],["304420","错怪了你","yc","https://chuangshicdn.data.mvbox.cn/music/yc/12/11/27/12112714421217.mp3"],["1575086","习大大和彭麻麻-余润泽-徐铵-伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/11/27/14112718503524061014.mp3"],["458041","今夜不寂寞","bz","https://chuangshicdn.data.mvbox.cn/music/bz/13/07/02/13070209561679751065.mp3"],["832797","兄弟跟我走","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/07/15/14071516313831845317.mp3"],["458103","只和你一起","bz","https://chuangshicdn.data.mvbox.cn/music/bz/13/07/02/13070211005831583576.mp3"],["458074","如果你爱的不是我","bz","https://chuangshicdn.data.mvbox.cn/music/bz/13/07/02/13070210390404188435.mp3"],["309135","如果你真的爱他","bz","https://chuangshicdn.data.mvbox.cn/music/bz/12/12/05/12120516390882.mp3"],["458096","幸福啦啦歌","bz","https://chuangshicdn.data.mvbox.cn/music/bz/13/07/02/13070210543085206399.mp3"],["458051","想不到连你都会走","bz","https://chuangshicdn.data.mvbox.cn/music/bz/13/07/02/13070210120223598558.mp3"],["494934","手机有毒","bz","https://chuangshicdn.data.mvbox.cn/music/bz/13/08/19/13081915124106230019.mp3"],["458043","毛毛虫之恋","bz","https://chuangshicdn.data.mvbox.cn/music/bz/13/07/02/13070209593478811092.mp3"],["458072","爱你爱到骨头里","bz","https://chuangshicdn.data.mvbox.cn/music/bz/13/07/02/13070210351765697999.mp3"],["458110","爱我就不要离开我","bz","https://chuangshicdn.data.mvbox.cn/music/bz/13/07/02/13070211061905921350.mp3"],["458065","爱的99","bz","https://chuangshicdn.data.mvbox.cn/music/bz/13/07/02/13070210285148627773.mp3"],["305411","美女上菜","bz","https://chuangshicdn.data.mvbox.cn/music/bz/12/11/28/12112822521384.mp3"],["458056","谈钱伤感情","bz","https://chuangshicdn.data.mvbox.cn/music/bz/13/07/02/13070210172534791682.mp3"],["458047","赔了命毁了情","bz","https://chuangshicdn.data.mvbox.cn/music/bz/13/07/02/13070210052841630462.mp3"],["723062","赖孩与孬哥","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/05/07/14050714573889365640.mp3"],["458089","错怪了你","bz","https://chuangshicdn.data.mvbox.cn/music/bz/13/07/02/13070210490131257881.mp3"],["309130","黄昏雨","bz","https://chuangshicdn.data.mvbox.cn/music/bz/12/12/05/12120516330566.mp3"]]},{"u":"3632888","n":"祁隆","i":"https://images.51vv.com/upload/sod/artist/Music/17/03/1488515369200.jpg","s":[["5191137","一生为你感动","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/11/21/16112117375281739274.mp3"],["5067979","今生遇见你","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/09/27/16092714583739321680.mp3"],["2538119","你是我心里的宝","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/08/06/15080611385747259029.mp3"],["2347138","你是我心里的宝","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/06/16/15061614533009240809.mp3"],["2424204","再唱等你那么久","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/07/06/15070611301359770048.mp3"],["2441191","再唱等你那么久 DJcandy+MiX","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/07/10/15071017464036449765.mp3"],["4533944","初恋的姑娘","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/03/25/16032515141468982182.mp3"],["4533940","初恋的姑娘（DJ开场版）","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/03/25/16032515132689484322.mp3"],["2815401","同学寄","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/10/13/15101314471823147315.mp3"],["2273759","唱着情歌流着泪","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/05/28/15052816272378605687.mp3"],["5049698","恋红尘","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/09/20/16092017515940514708.mp3"],["4927592","惦记（祁隆）","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/08/02/16080210554070991191.mp3"],["1992333","想着你的好","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/03/16/15031620315120904977.mp3"],["4533932","把你放心上","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/03/25/16032515125226727920.mp3"],["4351583","新年大吉","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/01/27/16012714431973990153.mp3"],["2264902","没有回头的爱情","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/05/26/15052609213562118972.mp3"],["2350015","消失的风景","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/06/17/15061709554399665403.mp3"],["2160584","爱情过过招","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/04/28/15042816105470327253.mp3"],["5303889","老父亲","yc","https://chuangshicdn.data.mvbox.cn/music/yc/17/01/12/17011217240523631538.mp3"],["4533925","都是你","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/03/25/16032515111124187486.mp3"],["495144","一万个对不起（女伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/13/08/19/13081918595863570898.mp3"],["495145","一万个对不起（祁隆伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/13/08/19/13081919001724806965.mp3"],["449016","今生爱的就是你（原版伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/13/06/20/13062011241508250600.mp3"],["449025","今生爱的就是你（原版女伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/13/06/20/13062011322009296540.mp3"],["1806048","兄弟（伴奏）","bz","http://chuangshicdn.data.mvbox.cn/music/bz/15/01/19/15011911445699225692.mp3"],["4533974","初恋的姑娘（原版伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/16/03/25/16032515170354838976.mp3"],["2815412","同学寄（伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/15/10/13/15101314505153968623.mp3"],["151062","唱着情歌流着泪","bz","https://chuangshicdn.data.mvbox.cn/l/music/bz/11/12/24/11122418102323.mp3"],["932588","太依赖（伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/09/01/14090111113202324293.mp3"],["4927597","惦记（原版伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/16/08/02/16080210574271364918.mp3"],["1992339","想着你的好（伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/15/03/16/15031620331727745679.mp3"],["1806021","我的家（伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/15/01/19/15011911401218484751.mp3"],["4533963","把你放心上（原版伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/16/03/25/16032515162135401386.mp3"],["4351610","新年大吉（原版伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/16/01/27/16012714472706812817.mp3"],["90444","最爱的你","bz","https://chuangshicdn.data.mvbox.cn/d/music/bz/11/06/23/11062321504547.mp3"],["301315","爱的世界只有你（祁隆缺女声伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/12/11/22/12112215004645.mp3"],["96859","见你一面","bz","https://chuangshicdn.data.mvbox.cn/d/music/bz/11/07/16/11071616022524.mp3"],["4533971","都是你（原版伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/16/03/25/16032515164107811708.mp3"],["622635","醉相思 （祁隆伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/01/21/14012113553059509034.mp3"]]},{"u":"5785258","n":"贺世哲","i":"https://images.51vv.com/upload/sod/artist/Music/17/03/1488517740964.jpg","s":[["178435","一加一等于我爱你","yc","https://chuangshicdn.data.mvbox.cn/music/yc/12/03/07/1203071822029.mp3"],["718225","不小心","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/05/02/14050211354066966209.mp3"],["123049","你是我的主角","yc","https://chuangshicdn.data.mvbox.cn/l/music/yc/11/10/10/11101001191371.mp3"],["891503","你的心事我不猜","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/08/13/14081323184747835703.mp3"],["175632","做你怀里的那只猫","yc","https://chuangshicdn.data.mvbox.cn/music/yc/12/03/01/12030116055564.mp3"],["5141213","分手不是我的错","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/10/29/16102919160355819809.mp3"],["4598606","只是偶尔会想你","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/04/14/16041414163750741884.mp3"],["5049848","命中注定爱上你","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/09/20/16092018401659938453.mp3"],["734069","如果你爱我","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/05/15/14051519554686463476.mp3"],["1055022","快乐happy","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/10/21/14102114004460798272.mp3"],["5141206","有你在我才好","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/10/29/16102919131291915548.mp3"],["5481711","熟悉的城市陌生的你","yc","https://chuangshicdn.data.mvbox.cn/music/yc/17/04/12/17041217473516114608.mp3"],["594490","爱到此为止","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/21/13122117363473984408.mp3"],["5004714","爱情排行榜","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/09/01/16090115570238624967.mp3"],["457196","爱的好甜","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/06/30/13063023185450701307.mp3"],["4877441","百看不厌","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/07/15/16071520284554177872.mp3"],["452118","相信我没有错","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/06/23/13062317044942296138.mp3"],["999791","等你娶我","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/09/30/14093011100533393872.mp3"],["965410","美人依旧","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/09/16/14091611154696346368.mp3"],["697303","阿哥阿妹","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/04/12/14041211004548033565.mp3"],["184532","一加一等于我爱你（伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/12/03/23/12032314224686.mp3"],["719397","不小心（伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/05/03/14050315415313176186.mp3"],["176879","你是我的主角（伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/12/03/04/12030415123660.mp3"],["975597","你的心事我不猜（伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/09/20/14092012312893068758.mp3"],["176979","做你怀里的那只猫（伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/12/03/04/12030419130968.mp3"],["4598631","只是偶尔会想你（伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/16/04/14/16041414283940646663.mp3"],["176869","够不着的吻（伴奏)","bz","https://chuangshicdn.data.mvbox.cn/music/bz/12/03/04/12030415075777.mp3"],["825625","如果你爱我（伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/07/12/14071212055919001788.mp3"],["176865","我的右边你的左肩(伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/12/03/04/1203041502015.mp3"],["697306","爱到此为止（伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/04/12/14041211032563591243.mp3"],["5004700","爱情排行榜（伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/16/09/01/16090115543344565771.mp3"],["461945","爱的好甜（伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/13/07/06/13070622270738241551.mp3"],["4883204","百看不厌（纯伴奏 ）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/16/07/17/16071721002759915208.mp3"],["4883193","百看不厌（缺女声）伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/16/07/17/16071720584811059931.mp3"],["4883183","百看不厌（缺男声）伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/16/07/17/16071720570905283913.mp3"],["461944","相信我没有错（伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/13/07/06/13070622244516469172.mp3"],["975621","美人依旧（伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/09/20/14092012371604478231.mp3"],["719378","阿哥阿妹（贺世哲女声）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/05/03/14050315350783609333.mp3"],["719373","阿哥阿妹（龙飞男声）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/05/03/14050315271371129667.mp3"]]},{"u":"3397077","n":"灿烂阿龙","i":"https://images.51vv.com/upload/sod/artist/Music/14/04/1397718454552.jpg","s":[["8786703","你是我最近的远方-晓依","yc","https://chuangshicdn.data.mvbox.cn/music/yc/24/04/30/client24043020434973297917.mp3"],["8786695","你是我最近的远方-灿烂阿龙","yc","https://chuangshicdn.data.mvbox.cn/music/yc/24/04/30/client24043020415423143794.mp3"],["8630443","全村一支花-DJ","yc","https://chuangshicdn.data.mvbox.cn/music/yc/23/12/11/client23121121023152466124.mp3"],["8147640","半世殇","yc","https://chuangshicdn.data.mvbox.cn/music/yc/22/09/03/client22090300074599646413.mp3"],["8595702","又一年-合唱版","yc","https://chuangshicdn.data.mvbox.cn/music/yc/23/11/06/client23110614390599922459.mp3"],["287235","天生一对-对唱版","yc","https://chuangshicdn.data.mvbox.cn/music/yc/12/10/29/1210291715454.mp3"],["233349","天生一对-灿烂阿龙","yc","https://chuangshicdn.data.mvbox.cn/music/yc/12/07/13/1207131506372.mp3"],["332797","小手","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/01/17/13011714334163.mp3"],["8245632","小手DJ(灿烂阿龙）","yc","https://chuangshicdn.data.mvbox.cn/music/yc/22/12/06/client22120609142071051075.mp3"],["8671661","山坡坡那边的小阿哥【对唱版】","yc","https://chuangshicdn.data.mvbox.cn/music/yc/24/01/18/client24011819155897095656.mp3"],["374783","放手后依然心痛","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/03/28/13032821433969930777.mp3"],["7959730","最后只剩下自己","yc","https://chuangshicdn.data.mvbox.cn/music/yc/22/02/22/22022213490040282652.mp3"],["5603047","爱心飞扬(九江市浔阳义工联合会会歌）","yc","https://chuangshicdn.data.mvbox.cn/music/yc/17/06/08/17060816302488274766.mp3"],["8003119","离开我难道是一种解脱（新版）","yc","https://chuangshicdn.data.mvbox.cn/music/yc/22/04/09/client22040921572653626220.mp3"],["8143103","老三样-灿烂阿龙","yc","https://chuangshicdn.data.mvbox.cn/music/yc/22/08/28/client22082810170531861355.mp3"],["8601262","谁的夜怕黑 -灿烂阿龙","yc","https://chuangshicdn.data.mvbox.cn/music/yc/23/11/12/client23111210481318094408.mp3"],["8758330","道别之后一直很想你","yc","https://chuangshicdn.data.mvbox.cn/music/yc/24/04/11/client24041120062888208489.mp3"],["188552","风也摇不醒的梦-灿烂阿龙","yc","https://chuangshicdn.data.mvbox.cn/music/yc/12/04/03/12040307304453.mp3"],["188551","风也摇不醒的梦-雪晗","yc","https://chuangshicdn.data.mvbox.cn/music/yc/12/04/03/12040307254599.mp3"],["9166986","风雨夜相思-DJ版","yc","https://chuangshicdn.data.mvbox.cn/music/yc/25/04/14/client25041419014025555701.mp3"],["8786699","你是我最近的远方【男伴奏】","bz","https://chuangshicdn.data.mvbox.cn/music/bz/24/04/30/client24043020422944884041.mp3"],["170864","再爱一万年-女伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/12/02/19/12021912580867.mp3"],["170861","再爱一万年-男伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/12/02/19/12021912505553.mp3"],["173350","再爱一万年-舞曲伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/12/02/25/12022511194287.mp3"],["130759","千年以后的缘聚-男伴奏","bz","https://chuangshicdn.data.mvbox.cn/l/music/bz/11/10/31/11103117380654.mp3"],["233348","天生一对-伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/12/07/13/12071315014424.mp3"],["287262","天生一对-缺女声伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/12/10/29/12102917582429.mp3"],["287267","天生一对-缺男声伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/12/10/29/12102918001531.mp3"],["334385","小手-女伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/13/01/19/13011920014087.mp3"],["334382","小手-男伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/13/01/19/13011919582685.mp3"],["45664","约定爱你到永远--缺女声伴奏","bz","https://chuangshicdn.data.mvbox.cn/d/music/bz/10/12/05/10120509464999.mp3"],["45663","约定爱你到永远--缺男声伴奏","bz","https://chuangshicdn.data.mvbox.cn/d/music/bz/10/12/05/10120509442132.mp3"],["101431","路上有你就不孤独-缺女声伴奏","bz","https://chuangshicdn.data.mvbox.cn/l/music/bz/11/08/01/11080113421963.mp3"],["101432","路上有你就不孤独-缺男声伴奏","bz","https://chuangshicdn.data.mvbox.cn/l/music/bz/11/08/01/1108011343579.mp3"],["188985","风也摇不醒的梦-女伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/12/04/04/1204042348241.mp3"],["188983","风也摇不醒的梦-男伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/12/04/04/12040423441637.mp3"],["9167006","风雨夜相思--DJ男版伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/25/04/14/client25041419405484200953.mp3"]]},{"u":"3754880","n":"志洲","i":"https://images.51vv.com/upload/sod/artist/Music/17/03/1488517021825.jpg","s":[["1981981","【恰恰】开业大吉-李志洲【东旺制作】","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/03/14/15031413100388333560.mp3"],["6091423","一定的年纪","yc","https://chuangshicdn.data.mvbox.cn/music/yc/18/04/10/18041018210678149337.mp3"],["238935","一辈子的好兄弟","yc","https://chuangshicdn.data.mvbox.cn/music/yc/12/07/26/12072609440442.mp3"],["142282","为什么爱我却又离开我","yc","https://chuangshicdn.data.mvbox.cn/l/music/yc/11/12/01/11120112021068.mp3"],["4294671","今生只爱你一个","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/01/12/16011221000266943418.mp3"],["5944938","佛田广种","yc","https://chuangshicdn.data.mvbox.cn/music/yc/17/12/21/17122118252350154801.mp3"],["5654234","你就是我的天使-李志洲","yc","https://chuangshicdn.data.mvbox.cn/music/yc/17/07/04/17070419141270529901.mp3"],["266705","大厨","yc","https://chuangshicdn.data.mvbox.cn/music/yc/12/09/24/12092422460479.mp3"],["4752933","孤独的人就可耻吗","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/06/02/16060214010069699365.mp3"],["475696","寂寞情歌","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/07/24/13072422030247927537.mp3"],["1952461","开业大吉","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/03/06/15030612242374741756.mp3"],["1981961","开业大吉【李志洲】dj阿远","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/03/14/15031413054685723051.mp3"],["1057012","我知道我们不能在一起","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/10/22/14102200252343045270.mp3"],["5479648","李志洲-十年河东十年河西","yc","https://chuangshicdn.data.mvbox.cn/music/yc/17/04/11/17041120172860562490.mp3"],["5964590","李志洲-最美的相遇","yc","https://chuangshicdn.data.mvbox.cn/music/yc/18/01/04/18010400120662775974.mp3"],["181324","爱像手中沙","yc","https://chuangshicdn.data.mvbox.cn/music/yc/12/03/14/1203142315326.mp3"],["4064148","真正的朋友","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/11/18/15111810404747754402.mp3"],["449891","让我牵起你的手","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/06/21/13062110232652510378.mp3"],["175356","醒来","yc","https://chuangshicdn.data.mvbox.cn/music/yc/12/02/29/12022921515670.mp3"],["4895358","鸡蛋面","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/07/21/16072123053880938824.mp3"],["1701166","【DJ伴奏】我知道我们不能在一起","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/12/21/14122100424377104008.mp3"],["142295","为什么爱我却又离开我-伴奏","bz","https://chuangshicdn.data.mvbox.cn/l/music/bz/11/12/01/11120113230339.mp3"],["4299457","今生只爱你一个-伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/16/01/14/16011400063944251594.mp3"],["4752949","孤独的人就可耻吗-伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/16/06/02/16060214043007949570.mp3"],["475699","寂寞情歌-伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/13/07/24/13072422055052093195.mp3"],["1952471","开业大吉-李志洲演出伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/15/03/06/15030612270643977816.mp3"],["1534580","我知道我们不能在一起-DJ小鱼儿伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/11/21/14112119043666884637.mp3"],["181335","放手2012","bz","https://chuangshicdn.data.mvbox.cn/music/bz/12/03/14/12031423311157.mp3"],["5964593","最美的相遇-伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/18/01/04/18010400133783853948.mp3"],["5479661","李志洲-十年河东十年河西-伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/17/04/11/17041120194120510947.mp3"],["5944942","李志洲伴奏-佛田广种","bz","https://chuangshicdn.data.mvbox.cn/music/bz/17/12/21/17122118281078304649.mp3"],["181332","爱像手中沙-伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/12/03/14/12031423255954.mp3"],["604870","生命中的过客-伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/01/02/14010220502356481558.mp3"],["4699789","老伙计-伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/16/05/16/16051621154641743727.mp3"],["4923709","鸡蛋面-伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/16/07/31/16073121395726304177.mp3"]]},{"u":"412537495","n":"浩轩","i":"https://images.51vv.com/upload/sod/artist/Music/14/07/1404699448651.jpg","s":[["2015110","一场悲剧的故事","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/03/22/15032213451071271494.mp3"],["748370","伤心的泪笑着流","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/05/26/14052623300926515392.mp3"],["939827","兄弟干一杯","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/09/04/14090413405156269301.mp3"],["6026208","再唱流浪歌","yc","https://chuangshicdn.data.mvbox.cn/music/yc/18/02/15/18021523171553321493.mp3"],["6899355","别母军涯","yc","https://chuangshicdn.data.mvbox.cn/music/yc/19/11/15/19111512011453223844.mp3"],["2327249","哭了一万遍","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/06/11/15061114363472771615.mp3"],["748378","因为爱 所以放弃","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/05/26/14052623362498299908.mp3"],["4617017","心碎2016","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/04/20/16042021060807170895.mp3"],["771082","心苦的女人","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/06/15/14061509184140051652.mp3"],["910533","惹火的爱","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/08/22/14082217482852035871.mp3"],["748350","我想找个女朋友","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/05/26/14052623135485826584.mp3"],["5995349","我爱贵州","yc","https://chuangshicdn.data.mvbox.cn/music/yc/18/01/23/18012322211302859717.mp3"],["6026206","曾经相爱","yc","https://chuangshicdn.data.mvbox.cn/music/yc/18/02/15/18021523135959045056.mp3"],["748354","爱上你不悔","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/05/26/14052623182493009377.mp3"],["4233707","男人也有泪","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/12/28/15122810275965959976.mp3"],["748361","痛心疾首","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/05/26/14052623232474264020.mp3"],["6026211","盼爱","yc","https://chuangshicdn.data.mvbox.cn/music/yc/18/02/15/18021523211832748090.mp3"],["6464017","终于","yc","https://chuangshicdn.data.mvbox.cn/music/yc/18/12/19/18121900012501185328.mp3"],["805372","负心的女人","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/07/03/14070322592530107767.mp3"],["748343","隔世之吻","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/05/26/14052623102626116416.mp3"],["2327254","一场悲剧的故事","bz","https://chuangshicdn.data.mvbox.cn/music/bz/15/06/11/15061114413621037355.mp3"],["748413","一直在哭","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/05/26/14052623580657374095.mp3"],["748393","伤心的泪笑着流","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/05/26/14052623465599161184.mp3"],["6899359","别母军涯","bz","https://chuangshicdn.data.mvbox.cn/music/bz/19/11/15/19111512075238352369.mp3"],["748416","因为爱 所以放弃","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/05/26/14052623595402776643.mp3"],["748399","心苦的女人","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/05/26/14052623494373373518.mp3"],["748396","我想找个女朋友","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/05/26/14052623485835591688.mp3"],["748392","明年春节我回家","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/05/26/14052623460653698982.mp3"],["748388","爱上你不悔","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/05/26/14052623432505200663.mp3"],["748420","狼羊新传","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/05/27/14052700011427249780.mp3"],["748394","痛心疾首","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/05/26/14052623475214958657.mp3"],["6464020","终于伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/18/12/19/18121900065209099742.mp3"],["748400","醉醉醉","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/05/26/14052623503072091099.mp3"],["748391","隔世之吻","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/05/26/14052623450583939395.mp3"]]},{"u":"43528910","n":"马健涛","i":"https://images.51vv.com/upload/sod/artist/Music/17/03/1488516629098.jpg","s":[["776379","世界杯","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/06/20/14062000574694900787.mp3"],["5492150","你比什么都珍贵－马健涛","yc","https://chuangshicdn.data.mvbox.cn/music/yc/17/04/17/17041711543174220403.mp3"],["750257","坐我的车听我的歌","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/05/28/14052817233170933538.mp3"],["1970156","大街小巷都听我的歌-马健涛","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/03/11/15031113211582344653.mp3"],["559715","怎么感动不了你","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/11/12/13111215042992368236.mp3"],["2742028","感恩我的微信里有你","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/09/22/15092212290649622503.mp3"],["480036","我的爱只为你存在","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/07/30/13073002232244746566.mp3"],["479613","我的爱只为你存在","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/07/29/13072913050247184388.mp3"],["980759","新包容","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/09/22/14092212235980755297.mp3"],["2425805","杀仟陌-马健涛","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/07/06/15070618443093165009.mp3"],["306085","爱你是我不变的承诺","yc","https://chuangshicdn.data.mvbox.cn/music/yc/12/11/30/12113011165586.mp3"],["553666","爱我却要伤害我","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/11/05/13110520365680584139.mp3"],["4656272","真的爱你－马健涛","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/05/03/16050311581133959806.mp3"],["526451","私人定制","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/10/05/13100500062264227925.mp3"],["358848","秋风恋歌","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/03/05/13030516375076722748.mp3"],["528422","红尘情人-绿格子","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/10/07/13100722575853400837.mp3"],["1784533","美丽的西藏我的家","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/01/12/15011221044976950149.mp3"],["343513","老公你很累","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/02/04/1302041700515.mp3"],["2213009","被你迷的快失忆-马健涛（闽南语）","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/05/12/15051212504787695311.mp3"],["453153","骑虎难下","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/06/24/13062423271589419821.mp3"],["5492160","你比什么都珍贵－伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/17/04/17/17041711575983559788.mp3"],["559721","怎么感动不了你","bz","https://chuangshicdn.data.mvbox.cn/music/bz/13/11/12/13111215080642292055.mp3"],["169339","情到深处","bz","https://chuangshicdn.data.mvbox.cn/music/bz/12/02/15/12021516152252.mp3"],["176205","情到深处VS等你等了那么久","bz","https://chuangshicdn.data.mvbox.cn/music/bz/12/03/03/12030304250279.mp3"],["480037","我的爱只为你存在","bz","https://chuangshicdn.data.mvbox.cn/music/bz/13/07/30/13073002255192305460.mp3"],["189627","潇洒爱","bz","https://chuangshicdn.data.mvbox.cn/music/bz/12/04/06/12040623520963.mp3"],["169342","爱情不如尼古丁","bz","https://chuangshicdn.data.mvbox.cn/music/bz/12/02/15/12021516222158.mp3"],["526452","私人定制","bz","https://chuangshicdn.data.mvbox.cn/music/bz/13/10/05/13100500093293860688.mp3"],["176207","等你等了那么久VS情到深处（串烧伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/12/03/03/12030304325146.mp3"],["453161","骑虎难下","bz","https://chuangshicdn.data.mvbox.cn/music/bz/13/06/24/13062423343909799171.mp3"],["453159","骑虎难下","bz","https://chuangshicdn.data.mvbox.cn/music/bz/13/06/24/13062423331038812282.mp3"],["453156","骑虎难下","bz","https://chuangshicdn.data.mvbox.cn/music/bz/13/06/24/13062423310036629018.mp3"]]},{"u":"402339837","n":"刘超华","i":"https://images.51vv.com/upload/sod/artist/Music/14/07/1404698284704.jpg","s":[["508038","一个人的等","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/09/07/13090716150363768025.mp3"],["508070","上下五千年","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/09/07/13090716415038030487.mp3"],["508013","你到底爱上谁","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/09/07/13090715225840130516.mp3"],["879042","你是否在别人怀里入睡","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/08/08/14080815283523607665.mp3"],["508089","可不可以说我不再爱你","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/09/07/13090717101039099299.mp3"],["508075","妹妹你别走","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/09/07/13090716463597283672.mp3"],["508092","宝贝宝贝对不起","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/09/07/13090717152096689980.mp3"],["507921","我们一起","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/09/07/13090712564869906869.mp3"],["508053","我爱的人嫁人了","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/09/07/13090716254183578074.mp3"],["507928","桃花红","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/09/07/13090713053996475686.mp3"],["508031","爱错了还是分手错了","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/09/07/13090715542317909102.mp3"],["507924","真心惹的祸","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/09/07/13090713010428599905.mp3"],["508096","给不了的爱","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/09/07/13090717204953296576.mp3"],["508045","谢谢你","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/09/07/13090716205796927547.mp3"],["732705","重归于好","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/05/14/14051417112239801711.mp3"],["1569172","钱钱钱","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/11/26/14112619450390745440.mp3"],["507781","一个人的等 伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/13/09/07/13090703425766029257.mp3"],["507890","上下五千年 伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/13/09/07/13090711350296106879.mp3"],["507893","你到底爱上谁 伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/13/09/07/13090711371392761601.mp3"],["879048","你是否在别人怀里入睡 和声伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/08/08/14080815294894255251.mp3"],["507898","可不可以说我不再爱你 伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/13/09/07/13090711453158442568.mp3"],["507896","哭了吗真的吗_伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/13/09/07/13090711424169448809.mp3"],["507895","妹妹你别走 伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/13/09/07/13090711403279482303.mp3"],["507901","宝贝宝贝对不起 伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/13/09/07/13090711525037476018.mp3"],["507778","我们一起 伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/13/09/07/13090703351415627311.mp3"],["507784","我爱的人嫁人了 伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/13/09/07/13090704131138518735.mp3"],["507886","桃花红 伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/13/09/07/13090711313506598276.mp3"],["507903","爱错了还是分手错了 伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/13/09/07/13090711572226716721.mp3"],["507899","给不了的爱 伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/13/09/07/13090711483961449894.mp3"],["507782","谢谢你 伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/13/09/07/13090703485682978684.mp3"],["1569232","钱钱钱 伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/11/26/14112619575499028495.mp3"]]},{"u":"4130542","n":"陈瑞","i":"https://images.51vv.com/upload/sod/artist/Music/17/03/1488512637840.jpg","s":[["2864529","一首歌的时间","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/10/26/15102613440341793909.mp3"],["1865071","不会告诉你","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/02/05/15020510362638189229.mp3"],["2401123","只是女人","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/06/30/15063009371150800082.mp3"],["2314041","天生一对","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/06/08/15060809363972894859.mp3"],["5075073","如果没有她","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/09/30/16093016002390217285.mp3"],["2864512","彼岸花语","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/10/26/15102613420637831095.mp3"],["2110590","春天的盘缠","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/04/15/15041514014529101051.mp3"],["2864517","水墨雪","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/10/26/15102613432403100453.mp3"],["2382596","没有什么不好","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/06/25/15062517233106167096.mp3"],["4008177","浓情","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/11/05/15110514025916684659.mp3"],["2578939","火与蝶","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/08/17/15081717135833111897.mp3"],["1866284","灯笼情歌","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/02/05/15020516394851172594.mp3"],["2582258","爱到终点","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/08/18/15081816111469762128.mp3"],["5585449","秋日私语","yc","https://chuangshicdn.data.mvbox.cn/music/yc/17/05/31/17053117394447826841.mp3"],["2810846","秋草黄","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/10/12/15101210280411115771.mp3"],["2110616","谁说梅花没有泪","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/04/15/15041514052445149287.mp3"],["5376770","错是你痛是我","yc","https://chuangshicdn.data.mvbox.cn/music/yc/17/02/22/17022213262155686195.mp3"],["4115968","镜子里的女人","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/11/30/15113014213007042316.mp3"],["1858661","问百度","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/02/03/15020313445880797202.mp3"],["1962162","陈年瑞雪","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/03/09/15030910192455699207.mp3"],["2401177","只是女人【伴奏】","bz","https://chuangshicdn.data.mvbox.cn/music/bz/15/06/30/15063009531446013678.mp3"],["650240","回不到从前（陈瑞） 伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/02/25/14022511190686360436.mp3"],["329561","完美女人 原版伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/13/01/12/13011210580173.mp3"],["650246","我不怪你也不会恨你（陈瑞）伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/02/25/14022511221169513752.mp3"],["645793","我的心中有一艘船 伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/02/20/14022013341922395596.mp3"],["601764","梦萦魂牵的爱 伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/13/12/30/13123013545062425049.mp3"],["645019","欲望都市","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/02/19/14021914283715000390.mp3"],["645016","永不相见","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/02/19/14021914274715384472.mp3"],["645021","爱你那么多","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/02/19/14021914290569944289.mp3"],["5376773","陈瑞 错是你痛是我（伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/17/02/22/17022213280376579614.mp3"],["650236","风干的玫瑰 （陈瑞） 伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/02/25/14022511163109959772.mp3"]]},{"u":"410463845","n":"孟文豪","i":"https://images.51vv.com/upload/sod/artist/Music/14/04/1397718168364.jpg","s":[["770409","且行且珍惜","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/06/14/14061417295697451859.mp3"],["661913","中国味道（廖昌永）","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/03/09/14030918052872017954.mp3"],["661912","中国女孩（白雪）","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/03/09/14030918034573385484.mp3"],["665109","五十六年-七月七","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/03/12/14031222254694797980.mp3"],["1480154","五十六年-品牌","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/11/06/14110620215211298091.mp3"],["743781","你懂的","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/05/24/14052401234679508013.mp3"],["662094","呀诺达（柏文）","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/03/09/14030921390462971816.mp3"],["770435","呼风唤雨","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/06/14/14061417503130959261.mp3"],["4928743","因为有你(洪磊演唱）","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/08/02/16080220265622044968.mp3"],["770601","妇唱夫随","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/06/14/14061421025209029361.mp3"],["1479965","我要醉在草原上（孟文豪演唱）","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/11/06/14110619185949590623.mp3"],["661905","找车位（兰州话版）","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/03/09/14030917593280794028.mp3"],["661909","找车位（南京话版）","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/03/09/14030918013514147240.mp3"],["661907","找车位（孟文豪演唱）流行版","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/03/09/14030918004179356670.mp3"],["770401","敬你一杯酒","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/06/14/14061417250875836113.mp3"],["662090","爱情的味道（曹芙嘉）","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/03/09/14030921351530461001.mp3"],["662089","爱的伤（孟文豪）","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/03/09/14030921303595954341.mp3"],["662088","爱的飞翔","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/03/09/14030921264861413786.mp3"],["661928","爱（常思思演唱）完整版","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/03/09/14030918222561425168.mp3"],["769891","醉爱中国","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/06/14/14061409230978359652.mp3"],["670928","五十六年-七月七","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/03/18/14031811235780324657.mp3"],["662718","农民老大哥 最终版伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/03/10/14031013103533615265.mp3"],["4928749","因为有你（洪磊伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/16/08/02/16080220284561478359.mp3"],["1479975","我要醉在草原上（孟文豪伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/11/06/14110619224156609307.mp3"],["662714","找车位","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/03/10/14031013050278188760.mp3"],["662717","爱在天边 伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/03/10/14031013082554291088.mp3"],["662715","西江月（伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/03/10/14031013063302978655.mp3"],["662720","醉爱草原（伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/03/10/14031013124296102277.mp3"]]},{"u":"4869006","n":"冷漠","i":"https://images.51vv.com/upload/sod/artist/Music/17/03/1488513776364.jpg","s":[["2762564","一起唱这首歌","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/09/28/15092810385302363494.mp3"],["2694246","一起唱这首歌","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/09/09/15090911332197665412.mp3"],["2796648","你快乐就好","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/10/08/15100814232897017107.mp3"],["2762542","冰雹","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/09/28/15092810323566373634.mp3"],["2397247","只想一个人过","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/06/29/15062911560695995063.mp3"],["2762507","叹红颜","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/09/28/15092810241550934680.mp3"],["1962222","小鲜肉","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/03/09/15030910453670193497.mp3"],["4115953","幸福不要来找我","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/11/30/15113014165175063485.mp3"],["1962215","弹过的琴 碎过的心","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/03/09/15030910434697006940.mp3"],["2693810","心锁 （DJ版）","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/09/09/15090910170311164547.mp3"],["2314003","情迷心窍","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/06/08/15060809295233309005.mp3"],["4008269","慢慢爱","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/11/05/15110514263708755059.mp3"],["2314020","我请客","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/06/08/15060809335770509321.mp3"],["2110640","揪心","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/04/15/15041514083467009370.mp3"],["2762519","爱如星火","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/09/28/15092810285617271744.mp3"],["2762534","爱如星火-DJ版","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/09/28/15092810305543882347.mp3"],["2693806","牵手情 放手爱","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/09/09/15090910151147550231.mp3"],["2693787","花样爱情","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/09/09/15090910133066343151.mp3"],["1962248","谁都没有错","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/03/09/15030910531107843801.mp3"],["2762555","飞上天空的鱼","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/09/28/15092810354195186431.mp3"],["797520","中国好情歌","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/06/30/14063015060552155302.mp3"],["1806059","兄弟（伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/15/01/19/15011911474080141604.mp3"],["610308","分手了别来打扰我-伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/01/08/14010816575972713815.mp3"],["610311","悬崖上的花 伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/01/08/14010816594415528272.mp3"],["610310","问情为何物 伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/01/08/14010816583977973862.mp3"],["610293","飞鸟与射手 男伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/01/08/14010816475037966393.mp3"]]},{"u":"410245396","n":"张冬玲","i":"https://images.51vv.com/upload/sod/artist/Music/14/04/1397718291403.jpg","s":[["1572207","一路情歌向草原","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/11/27/14112710591868163253.mp3"],["725595","三分爱情七分骗","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/05/08/14050816273334547187.mp3"],["1734536","不死的猫","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/12/30/14123014452474111009.mp3"],["797504","丽江 丽江","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/06/30/14063015002006220331.mp3"],["790216","唱天籁","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/06/27/14062713292230083300.mp3"],["871504","唱首情歌给你听","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/08/04/14080414093320915963.mp3"],["739660","往事如歌","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/05/21/14052116143978555230.mp3"],["849793","想你的时候我不哭","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/07/24/14072408585182332539.mp3"],["758978","我在红尘中遇见你","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/06/05/14060510074907364707.mp3"],["776597","我恨你爱她","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/06/20/14062010031440811626.mp3"],["695332","放爱","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/04/10/14041018043803955241.mp3"],["776596","明天以后","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/06/20/14062010022481570714.mp3"],["749832","某人","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/05/28/14052810344646083429.mp3"],["706909","流泪的情人","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/04/21/14042110191481753067.mp3"],["706907","真不是闹着玩","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/04/21/14042110174942694677.mp3"],["725593","花开的时候你就来看我","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/05/08/14050816265045808208.mp3"],["790208","草原的风","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/06/27/14062713265339893683.mp3"],["790237","让我默默的离开","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/06/27/14062713371921617840.mp3"],["741929","醉草原","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/05/22/14052216543372240168.mp3"],["790244","随爱而安","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/06/27/14062713390252162800.mp3"],["797506","丽江 丽江","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/06/30/14063015012994131369.mp3"],["790225","唱天籁","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/06/27/14062713322703344377.mp3"],["790214","草原的风","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/06/27/14062713282554017579.mp3"],["790239","让我默默的离开","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/06/27/14062713375057402525.mp3"],["790253","随爱而安","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/06/27/14062713403508327834.mp3"]]},{"u":"3711145","n":"孙艳","i":"https://images.51vv.com/upload/sod/artist/Music/14/04/1397718542280.jpg","s":[["2714241","不要肆意挥霍我的爱（孙艳）","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/09/14/15091417525345235737.mp3"],["2563009","伤我最深的人(孙艳)","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/08/13/15081310323597122449.mp3"],["5936572","你是我今生的依靠 -孙艳","yc","https://chuangshicdn.data.mvbox.cn/music/yc/17/12/16/17121612572334682680.mp3"],["2347423","出家(孙艳)","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/06/16/15061616021471664541.mp3"],["4354904","只为途中遇见你(孙艳)","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/01/28/16012811074291548048.mp3"],["4832300","大渔摊的荷（孙艳）","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/06/29/16062910463842717771.mp3"],["4520551","思念有多痛(孙艳)","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/03/21/16032113240363542761.mp3"],["4598378","情难却 孙艳","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/04/14/16041413061609449960.mp3"],["2187736","我不是一个你最爱的女人（孙艳）","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/05/06/15050610121156393305.mp3"],["6167447","我们都一样(孙艳)","yc","https://chuangshicdn.data.mvbox.cn/music/yc/18/06/02/18060214540718903711.mp3"],["4476094","戒痕（孙艳）","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/03/08/16030821380170284070.mp3"],["4954673","暗夜流星（孙艳）","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/08/12/16081213410286473691.mp3"],["4125433","有没有人像我这样悲伤（孙艳）","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/12/02/15120216083231802564.mp3"],["792858","燃香（孙艳）","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/06/28/14062815570811237046.mp3"],["2347437","男人的心 女人的酒（孙艳）","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/06/16/15061616073480690911.mp3"],["2138789","算了忘了吧(孙艳)","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/04/22/15042220412743371028.mp3"],["983501","紫色梦想（孙艳）","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/09/23/14092315140415947106.mp3"],["5778908","蓝玫瑰的眼泪（孙艳）","yc","https://chuangshicdn.data.mvbox.cn/music/yc/17/09/12/17091219043617960838.mp3"],["6009183","进退两难（孙艳）","yc","https://chuangshicdn.data.mvbox.cn/music/yc/18/02/01/18020113403856644975.mp3"],["2138802","风笑痴（孙艳）","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/04/22/15042220432399062468.mp3"],["84239","爱情啊很美 爱情啊很累（孙艳和声伴奏）","bz","https://chuangshicdn.data.mvbox.cn/d/music/bz/11/06/03/11060315490761.mp3"],["417629","爱的世界只有你（孙艳伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/13/05/11/13051118102073446985.mp3"],["417639","爱的坐标（孙艳和声伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/13/05/11/13051118193996914242.mp3"],["983513","紫色梦想（孙艳和声伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/09/23/14092315180870831168.mp3"]]},{"u":"414680135","n":"杨朗朗","i":"https://images.51vv.com/upload/sod/artist/Music/14/07/1406793915899.jpg","s":[["995354","Woo Hoo","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/09/28/client14092814591423907175.mp3"],["952808","《那片蔚蓝》.MP3","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/09/10/client14091016323497041476.mp3"],["1783194","刘三姐的歌谣","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/01/12/15011215281644675137.mp3"],["1787001","刘三姐的歌谣(DJ版)","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/01/13/15011317015764442011.mp3"],["1356424","奔跑吧兄弟","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/10/24/client14102417032778649328.mp3"],["1566077","奔跑吧兄弟（DJ版1)","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/11/26/client14112611594421872406.mp3"],["1572449","奔跑吧兄弟（DJ版2)","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/11/27/client14112711565674942538.mp3"],["860313","我不是狼","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/07/29/14072916102124019394.mp3"],["860501","我不是狼（DJ版）","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/07/29/14072917380136080158.mp3"],["860427","我不是狼（摇滚版）","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/07/29/14072917001088721186.mp3"],["952860","我的生命在路上","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/09/10/14091016444146764420.mp3"],["2046888","最强大脑","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/03/30/15033016345855435990.mp3"],["861678","爱情的门","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/07/30/client14073010242618465234.mp3"],["861744","真的好孤单","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/07/30/client14073010591897637670.mp3"],["901921","那片蔚蓝","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/08/18/client14081817481063612434.mp3"],["1786986","《刘三姐的歌谣》(伴奏)","bz","https://chuangshicdn.data.mvbox.cn/music/bz/15/01/13/15011316562977014445.mp3"],["1454837","奔跑吧兄弟(伴奏)","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/10/28/client14102817373349812858.mp3"],["861689","我不是狼（伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/07/30/client14073010270600171375.mp3"],["861698","我不是狼（摇滚版伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/07/30/client14073010302037898010.mp3"],["952883","我的生命在路上(伴奏)","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/09/10/14091016513965051365.mp3"],["2047025","最强大脑 (伴奏)","bz","https://chuangshicdn.data.mvbox.cn/music/bz/15/03/30/15033017064015023702.mp3"],["861725","爱情的门(伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/07/30/client14073010492606717540.mp3"],["861702","真的好孤单（伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/07/30/client14073010363541791072.mp3"]]},{"u":"407682810","n":"常丽娜","i":"https://images.51vv.com/upload/sod/artist/Music/14/10/1414572731006.jpg","s":[["7400673","《j江南美》杭州海宏音艺术 声乐导师： 常丽娜","yc","https://chuangshicdn.data.mvbox.cn/music/yc/20/12/25/20122516165250850570.mp3"],["768444","《吉祥十八》","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/06/13/14061301103701169063.wma"],["7394337","《启航》杭州海宏音艺术 声乐导师： 常丽娜","yc","https://chuangshicdn.data.mvbox.cn/music/yc/20/12/23/20122318230704440278.mp3"],["7395981","《启航》杭州海宏音艺术 声乐导师： 常丽娜伴奏","yc","https://chuangshicdn.data.mvbox.cn/music/yc/20/12/24/20122411151785339197.mp3"],["7404241","《国家》杭州海宏音艺术 声乐导师： 常丽娜","yc","https://chuangshicdn.data.mvbox.cn/music/yc/20/12/28/20122810325837174456.mp3"],["7404301","《天之大》杭州海宏音艺术 声乐导师： 常丽娜","yc","https://chuangshicdn.data.mvbox.cn/music/yc/20/12/28/20122811082270325525.mp3"],["7410745","《小星星》杭州海宏音艺术 声乐导师： 常丽娜","yc","https://chuangshicdn.data.mvbox.cn/music/yc/20/12/30/20123014020054865879.mp3"],["7410750","《最好的未来》杭州海宏音艺术 声乐导师： 常丽娜","yc","https://chuangshicdn.data.mvbox.cn/music/yc/20/12/30/20123014062586466860.mp3"],["7400682","《江南美》杭州海宏音艺术 声乐导师： 常丽娜伴奏","yc","https://chuangshicdn.data.mvbox.cn/music/yc/20/12/25/20122516205993400842.mp3"],["768447","《爱向我走来》","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/06/13/14061301191142592814.mp3"],["7404104","《红星歌》杭州海宏音艺术 声乐导师： 常丽娜","yc","https://chuangshicdn.data.mvbox.cn/music/yc/20/12/28/20122809402938810841.mp3"],["785527","《美丽安达我的家》歌手常丽娜","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/06/25/14062513105442135426.mp3"],["7404123","《跟着阿爸去赶圩》杭州海宏音艺术 声乐导师： 常丽娜","yc","https://chuangshicdn.data.mvbox.cn/music/yc/20/12/28/20122809441519106109.mp3"],["785423","亲爱的妈妈","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/06/25/14062512145843634896.mp3"],["735981","原创音乐作品:","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/05/17/14051719434298173713.mp3"],["785364","美丽中国年","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/06/25/14062511533996323343.mp3"],["785381","美丽江南","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/06/25/14062511595628618940.mp3"],["7404668","（六一晚会串烧）杭州海宏音艺术 声乐导师： 常丽娜","yc","https://chuangshicdn.data.mvbox.cn/music/yc/20/12/28/20122813104265850511.mp3"],["786770","《吉祥十八》歌手常丽娜演唱伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/06/25/14062522284043392694.mp3"],["786752","《爱向我走来》常丽娜演唱伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/06/25/14062522250006830049.mp3"],["786761","《百花迎春》伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/06/25/14062522264256478054.mp3"],["786774","《美丽江南》歌手常丽娜作曲并演唱伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/06/25/14062522301448890226.mp3"]]},{"u":"410675572","n":"张津涤","i":"https://images.51vv.com/upload/sod/artist/Music/14/04/1397718252124.png","s":[["721897","以为他会像我一样爱你","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/05/06/14050610240944649313.mp3"],["5359250","伤心的快乐","yc","https://chuangshicdn.data.mvbox.cn/music/yc/17/02/13/17021317294022933986.mp3"],["4273078","听心","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/01/07/16010713284503714244.mp3"],["1962192","好好和你在一起","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/03/09/15030910332652527869.mp3"],["722871","如果你是落入我眼中的尘埃","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/05/07/14050711412018590015.mp3"],["722874","少女的心","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/05/07/14050711423060294422.mp3"],["739664","往事如歌","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/05/21/14052116160418633864.mp3"],["722873","情坎","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/05/07/14050711415246106022.mp3"],["2578774","情痴","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/08/17/15081716352343588557.mp3"],["2314056","我是真的真的爱你","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/06/08/15060809402756210045.mp3"],["2113948","我的灰姑娘","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/04/16/15041611483457133099.mp3"],["722877","母校","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/05/07/14050711431846897495.mp3"],["2113955","泛水荷塘","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/04/16/15041612223535053029.mp3"],["1962208","烛光泛舟","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/03/09/15030910404457093291.mp3"],["2385055","爱随你远走","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/06/26/15062611354799134110.mp3"],["716605","绝情丹","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/04/30/14043014205383317764.mp3"],["2110658","谁说梅花没有泪","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/04/15/15041514113420128512.mp3"],["1962176","迟到的温柔","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/03/09/15030910311842920528.mp3"],["4273076","雨夹雪","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/01/07/16010713273527000355.mp3"],["1962202","鱼的眼泪海知道","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/03/09/15030910374442039546.mp3"],["659652","爱我的人请你告诉我 伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/03/07/14030715115059585972.mp3"],["669722","继续孤独","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/03/17/14031709530745134170.mp3"]]},{"u":"406958324","n":"王梓旭","i":"https://images.51vv.com/upload/sod/artist/Music/14/07/1404699314445.jpg","s":[["431928","唐山我爱你","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/05/29/13052907502118469995.mp3"],["431919","妹妹你爱谁","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/05/29/13052907320032771431.mp3"],["431924","想你爱你必须的","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/05/29/13052907420690496426.mp3"],["431945","我亲爱的驴","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/05/29/13052908220058558407.mp3"],["436720","梦回的家乡","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/06/04/13060413413375698008.mp3"],["431711","爱到死去的一天","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/05/28/13052823114826960890.mp3"],["431918","爸爸","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/05/29/13052907291317556607.mp3"],["431922","相信我是爱你的","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/05/29/13052907382567913235.mp3"],["431708","等你到底","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/05/28/13052823063439108686.mp3"],["431916","纯爷们","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/05/29/13052907250341861439.mp3"],["431938","酒后别开车","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/05/29/13052908104321262031.mp3"],["431921","靠谱","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/05/29/13052907344302292431.mp3"],["431968","唐山我爱你","bz","https://chuangshicdn.data.mvbox.cn/music/bz/13/05/29/13052908430257819657.mp3"],["431962","妹妹你爱谁","bz","https://chuangshicdn.data.mvbox.cn/music/bz/13/05/29/13052908344771332078.mp3"],["431973","想你爱你必须的","bz","https://chuangshicdn.data.mvbox.cn/music/bz/13/05/29/13052908485735251212.mp3"],["433894","我亲爱的驴","bz","https://chuangshicdn.data.mvbox.cn/music/bz/13/05/31/13053113313130596476.mp3"],["431947","爱到死去的一天","bz","https://chuangshicdn.data.mvbox.cn/music/bz/13/05/29/13052908241888310341.mp3"],["431942","爸爸","bz","https://chuangshicdn.data.mvbox.cn/music/bz/13/05/29/13052908183411702621.mp3"],["431971","相信我是爱你的","bz","https://chuangshicdn.data.mvbox.cn/music/bz/13/05/29/13052908463108470569.mp3"],["431956","等你到底","bz","https://chuangshicdn.data.mvbox.cn/music/bz/13/05/29/13052908295461065496.mp3"],["431952","纯爷们","bz","https://chuangshicdn.data.mvbox.cn/music/bz/13/05/29/13052908262162605356.mp3"],["431959","靠谱","bz","https://chuangshicdn.data.mvbox.cn/music/bz/13/05/29/13052908320178454477.mp3"]]},{"u":"401903726","n":"金久哲","i":"https://images.51vv.com/upload/sod/artist/Music/17/03/1488517312854.jpg","s":[["519956","《爱如匕首》","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/09/25/13092517591726929403.mp3"],["5602941","一再迁就","yc","https://chuangshicdn.data.mvbox.cn/music/yc/17/06/08/17060814550141812761.mp3"],["965659","不要让女人轻易流眼泪 -","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/09/16/14091613252225334167.mp3"],["2289108","丫头","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/06/01/15060115004749647028.mp3"],["312876","为了爱你--金久哲","yc","https://chuangshicdn.data.mvbox.cn/music/yc/12/12/12/1212121050336.mp3"],["2078070","亲爱的你多情的他-金久哲","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/04/07/15040714362102577443.mp3"],["314417","嗑儿--金久哲","yc","https://chuangshicdn.data.mvbox.cn/music/yc/12/12/14/12121422084090.mp3"],["317554","嗑儿--金久哲（原版伴奏）","yc","https://chuangshicdn.data.mvbox.cn/music/yc/12/12/20/1212202053303.mp3"],["2487712","寂寞的手","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/07/23/15072316221229758703.mp3"],["2766883","小妹别那么累","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/09/29/15092914091930186796.mp3"],["312831","小妹听我说--金久哲","yc","https://chuangshicdn.data.mvbox.cn/music/yc/12/12/12/1212120927219.mp3"],["2160285","就让爱见鬼去吧","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/04/28/15042814350216063229.mp3"],["469189","我的爱情哪去了","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/07/15/13071517394874866923.mp3"],["432129","民工的向往 --金久哲","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/05/29/13052911183638394341.mp3"],["2581242","济公显灵","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/08/18/15081810412780666481.mp3"],["4927662","爱恨一句话","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/08/02/16080211170265305820.mp3"],["312841","玫瑰花开--金久哲","yc","https://chuangshicdn.data.mvbox.cn/music/yc/12/12/12/12121209471718.mp3"],["776849","男人不好当","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/06/20/14062014584124884546.mp3"],["940276","男人的苦女人不清楚","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/09/04/14090417181210553296.mp3"],["1797516","给我一个离开的理由","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/01/16/15011616123706160753.mp3"],["432130","民工的向往( 原版伴奏)--金久哲","bz","https://chuangshicdn.data.mvbox.cn/music/bz/13/05/29/13052911221604526638.mp3"],["4927665","爱恨一句话","bz","https://chuangshicdn.data.mvbox.cn/music/bz/16/08/02/16080211191547758892.mp3"]]},{"u":"402274518","n":"陈雅森","i":"https://images.51vv.com/upload/sod/artist/Music/17/03/1488512694563.jpg","s":[["3976328","一路向前","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/10/28/15102815005003292466.mp3"],["4927878","一辈子爱你","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/08/02/16080213402917772312.mp3"],["4720352","乘着风的翅膀","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/05/23/16052311452385673667.mp3"],["323405","亲爱的爸爸妈妈我想你了","yc","https://chuangshicdn.data.mvbox.cn/music/yc/12/12/31/12123115035417.mp3"],["817944","你是我曾经最爱的女人","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/07/09/14070912051859083577.mp3"],["2567562","你真坏","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/08/14/15081414052638581921.mp3"],["2727518","可能你真的很好","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/09/18/15091811574689172814.mp3"],["1477204","太阳和月亮-陈雅森","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/11/05/14110517230217826728.mp3"],["1946682","对你唱不完的歌-杨梓文祺 陈雅森","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/03/04/15030415491913831013.mp3"],["371920","想你的歌","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/03/24/13032418245872309006.mp3"],["2235412","我们去旅行吧","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/05/18/15051813393835487007.mp3"],["374849","我只能爱你到一百岁","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/03/28/13032822405387196915.mp3"],["680980","我的快乐就是想你","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/03/27/14032714181047509652.mp3"],["4210158","梦塔防","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/12/22/15122215394167653928.mp3"],["2377045","爱情和香烟","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/06/24/15062411411358270453.mp3"],["313091","甜甜的小妹","yc","https://chuangshicdn.data.mvbox.cn/music/yc/12/12/12/12121217211544.mp3"],["313088","该怎么过","yc","https://chuangshicdn.data.mvbox.cn/music/yc/12/12/12/1212121714564.mp3"],["1978282","错过的牵手","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/03/13/15031314343089488779.mp3"],["520433","高粱红","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/09/26/13092609590141479249.mp3"],["371923","高粱红","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/03/24/13032418311867617654.mp3"],["4720359","乘着风的翅膀--伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/16/05/23/16052311471509843119.mp3"],["685248","我的快乐就是想你-陈雅森（原版伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/03/31/14033114351241514357.mp3"]]},{"u":"401752639","n":"乌兰图雅","i":"https://images.51vv.com/upload/sod/artist/Music/17/03/1488515223949.jpg","s":[["548675","《我的蒙古马》乌兰图雅","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/10/31/13103114170094790921.mp3"],["460240","大风歌","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/07/04/13070418402547886146.mp3"],["651158","天越蓝我就越想你","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/02/26/14022610283030072831.mp3"],["1054931","家在草原","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/10/21/14102113253279179477.mp3"],["552371","广场舞-我的蒙古马（吉特巴）乌兰图雅原唱","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/11/04/13110412560757281383.mp3"],["460093","我的大草原","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/07/04/13070415425220385210.mp3"],["597604","敖包相会 乌兰图雅 云飞","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/25/13122518062128807050.mp3"],["651155","曼丽","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/02/26/14022610271954099713.mp3"],["460113","最美的远方","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/07/04/13070416175370457329.mp3"],["460111","月亮湖畔","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/07/04/13070416140666409471.mp3"],["2649216","相思草","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/08/28/15082810541829243209.mp3"],["460098","红红线","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/07/04/13070415523411823923.mp3"],["460097","草原一枝花","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/07/04/13070415502388735347.mp3"],["2463128","草原情怀","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/07/16/15071616014621075588.mp3"],["460235","草原醉","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/07/04/13070418364799377796.mp3"],["2182043","蒙古酒-乌兰图雅","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/05/04/15050417102510377617.mp3"],["651151","蓝色的故乡","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/02/26/14022610240663429590.mp3"],["1054942","送你一首吉祥的歌","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/10/21/14102113300698817517.mp3"],["2689965","阿尔山的姑娘","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/09/08/15090809321158569671.mp3"],["2406244","马头琴恋曲","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/07/01/15070117301834327947.mp3"],["2406261","马头琴恋曲 伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/15/07/01/15070117333782049566.mp3"]]},{"u":"407618452","n":"刚辉","i":"https://images.51vv.com/upload/sod/artist/Music/14/04/1397704258283.jpg","s":[["508315","为你流干了泪","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/09/08/13090802154237669025.mp3"],["1932069","刚辉.陈瑞-正版鸳鸯泪","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/02/27/15022723494839200518.mp3"],["508316","心在等候","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/09/08/13090802174209345186.mp3"],["509563","抽烟的女人","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/09/10/13091002412967461883.mp3"],["508314","求求你","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/09/08/13090802120801152252.mp3"],["518098","爱在VE","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/09/23/13092314094575487136.mp3"],["509557","爱在王朝","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/09/10/13091001443419652787.mp3"],["737168","爱情月光宝盒","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/05/19/14051902170971906055.mp3"],["644714","现代人现实的爱","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/02/19/14021903070233519903.mp3"],["509565","白狐","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/09/10/13091002483811129204.mp3"],["508317","要走就别再说爱我","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/09/08/13090802195273573606.mp3"],["509564","让过去成为过去","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/09/10/13091002443346437633.mp3"],["1558039","诀情歌","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/11/25/14112500163807364293.mp3"],["1932120","诀情歌 刚辉正式版","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/02/28/15022800081827813364.mp3"],["1677158","诀情歌官方版","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/12/15/14121500371688995573.mp3"],["947859","锦凤凰恋曲-刚辉","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/09/08/14090800110647296516.mp3"],["509555","隔云端","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/09/10/13091001353919141233.mp3"],["508296","情系51娱乐","bz","https://chuangshicdn.data.mvbox.cn/music/bz/13/09/08/13090801350068862486.mp3"],["518099","爱在VE","bz","https://chuangshicdn.data.mvbox.cn/music/bz/13/09/23/13092314110122497223.mp3"],["518260","离别的痛","bz","https://chuangshicdn.data.mvbox.cn/music/bz/13/09/23/13092316232734721020.mp3"],["508297","辉色天空","bz","https://chuangshicdn.data.mvbox.cn/music/bz/13/09/08/13090801361236380876.mp3"]]},{"u":"412948703","n":"曾春年","i":"https://images.51vv.com/upload/sod/artist/Music/14/07/1404280508361.jpg","s":[["2451781","为爱傻到底","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/07/13/15071313075456780209.mp3"],["731182","也许你不是我想要爱的人","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/05/13/14051313563406924733.mp3"],["731200","你只在乎他","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/05/13/14051314042908730889.mp3"],["731186","只要你幸福","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/05/13/14051313583951856153.mp3"],["731198","叫你一声老婆","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/05/13/14051314040008957084.mp3"],["731194","安守本份","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/05/13/14051314023125754923.mp3"],["731191","小小情歌","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/05/13/14051313595914165598.mp3"],["731161","忘记2011","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/05/13/14051313475800647539.mp3"],["731185","怎么忘记你","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/05/13/14051313575605561112.mp3"],["731162","永远做兄弟","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/05/13/14051313484722332593.mp3"],["731173","爱情的傀儡","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/05/13/14051313532184484051.mp3"],["2451790","生不如死","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/07/13/15071313090168718165.mp3"],["2292057","生不如死","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/06/02/15060210092463460919.mp3"],["2451672","该清醒了","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/07/13/15071312334592412019.mp3"],["731176","谁说你的爱我无所谓","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/05/13/14051313540852127671.mp3"],["2451659","败给爱情","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/07/13/15071312282739475726.mp3"],["731204","那一年那一天","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/05/13/14051314060248286486.mp3"],["767969","重口味","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/06/12/14061217233888683935.mp3"],["731210","高原姑娘 --丽菲","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/05/13/14051314090688338779.mp3"],["731201","黄昏之下","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/05/13/14051314051865457840.mp3"],["2141214","在一起 伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/15/04/23/15042315100439069163.mp3"]]},{"u":"401509613","n":"杨梓","i":"https://images.51vv.com/upload/sod/artist/Music/17/03/1488508348232.jpg","s":[["2720807","云中锦香","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/09/16/15091614255227740866.mp3"],["2822043","听到流星","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/10/15/15101515410471503038.mp3"],["1842140","回家的路","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/01/29/15012915034106113075.mp3"],["1946663","因缘","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/03/04/15030415442831443123.mp3"],["2528562","垂帘听政","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/08/03/15080316095559969272.mp3"],["4712303","实现的承诺有几个","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/05/20/16052020332728032099.mp3"],["1946644","对你唱不完的歌-杨梓文祺 陈雅森","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/03/04/15030415403385845479.mp3"],["352956","小三和弦","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/02/23/13022323533296377949.mp3"],["652029","尘世挽歌-杨梓文祺","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/02/27/14022713330479263693.mp3"],["1761544","山花花","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/01/06/15010616543405207134.mp3"],["878443","我迷上了一种叫做音乐的东西","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/08/08/14080810511793152071.mp3"],["619238","打住打住-杨梓文祺","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/01/17/14011717355436076547.mp3"],["317559","永远--杨梓文祺","yc","https://chuangshicdn.data.mvbox.cn/music/yc/12/12/20/12122021031634.mp3"],["766848","狠心丢下我","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/06/11/14061117383187813752.mp3"],["313028","白眼狼--杨梓文祺","yc","https://chuangshicdn.data.mvbox.cn/music/yc/12/12/12/12121215450566.mp3"],["1786420","老来福-杨梓文祺 李琦","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/01/13/15011313593392348228.mp3"],["5303546","让我听听你的歌","yc","https://chuangshicdn.data.mvbox.cn/music/yc/17/01/12/17011214294850164339.mp3"],["313038","谁是我的郎 --杨梓文祺","yc","https://chuangshicdn.data.mvbox.cn/music/yc/12/12/12/12121216002146.mp3"],["313033","郎财女貌--杨梓文祺","yc","https://chuangshicdn.data.mvbox.cn/music/yc/12/12/12/12121215513433.mp3"],["5303551","雾埋了天-杨梓文祺","yc","https://chuangshicdn.data.mvbox.cn/music/yc/17/01/12/17011214304227439608.mp3"],["1842150","回家的路 伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/15/01/29/15012915043444470024.mp3"]]},{"u":"417352694","n":"云菲菲","i":"https://images.51vv.com/upload/sod/artist/Music/17/11/1509505701652.jpg","s":[["4932800","一生一世爱能几回","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/08/04/16080414160218969343.mp3"],["4932812","东北偏北的地方","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/08/04/16080414243459825067.mp3"],["194017","两颗心四行泪","yc","https://chuangshicdn.data.mvbox.cn/music/yc/12/04/18/12041800504743.mp3"],["4932692","今世有缘","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/08/04/16080413241983406171.mp3"],["194014","今夜对你想入非非","yc","https://chuangshicdn.data.mvbox.cn/music/yc/12/04/18/12041800455087.mp3"],["4932817","假装","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/08/04/16080414284990084927.mp3"],["194019","噢，爱人","yc","https://chuangshicdn.data.mvbox.cn/music/yc/12/04/18/1204180053447.mp3"],["194020","天堂里的爱","yc","https://chuangshicdn.data.mvbox.cn/music/yc/12/04/18/12041800574880.mp3"],["1610938","如果可以不爱","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/12/02/14120216015355688404.mp3"],["1758247","嫦娥","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/01/05/15010517435986302384.mp3"],["194010","对话","yc","https://chuangshicdn.data.mvbox.cn/music/yc/12/04/18/12041800394169.mp3"],["4932734","梅花泪","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/08/04/16080413324327815055.mp3"],["4932756","泪洒爱琴海","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/08/04/16080413465665729727.mp3"],["4932747","漂","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/08/04/16080413424671730066.mp3"],["194022","甜蜜恋曲","yc","https://chuangshicdn.data.mvbox.cn/music/yc/12/04/18/12041801013037.mp3"],["4932752","真爱","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/08/04/16080413435166538722.mp3"],["4932721","老爸老妈","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/08/04/16080413284359441907.mp3"],["4932776","般若泪","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/08/04/16080413484932813576.mp3"],["194011","芙蓉小镇","yc","https://chuangshicdn.data.mvbox.cn/music/yc/12/04/18/12041800423588.mp3"],["194024","这条街","yc","https://chuangshicdn.data.mvbox.cn/music/yc/12/04/18/12041801060653.mp3"]]},{"u":"417086219","n":"何龙雨","i":"https://images.51vv.com/upload/sod/artist/Music/14/04/1397718277844.png","s":[["598569","QQ恋","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122616485055431574.mp3"],["598617","下辈子不要再遇见你","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122617104994589954.mp3"],["602631","你最牛","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/31/13123110552239124576.mp3"],["598563","哥哥妹妹要安慰","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122616440906500976.mp3"],["598573","工作狂","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122616503766972495.mp3"],["598614","我把幸福弄丢了","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122617100557100083.mp3"],["598624","最后一个情人","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122617121258731487.mp3"],["598625","最美最美","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122617130035876463.mp3"],["602638","梦相同","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/31/13123111054541825866.mp3"],["602627","没说不爱你","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/31/13123110514251882764.mp3"],["602629","真爱阳光","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/31/13123110525876495478.mp3"],["602637","离尘诀","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/31/13123111044960870673.mp3"],["598592","算了吧,散了吧","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122617003264044589.mp3"],["598577","美好情缘","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122616524945368096.mp3"],["602640","花心续集","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/31/13123111083251632355.mp3"],["602636","让梦冬眠","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/31/13123111040299954515.mp3"],["598584","谁才是你今生最爱的人","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122616582439754878.mp3"],["598570","都是酒精惹的祸","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122616495525856990.mp3"],["598628","错过缘分错过了你","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122617135198382853.mp3"],["598620","雨中泪","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122617113187553814.mp3"]]},{"u":"401157539","n":"冯雪刚","i":"https://images.51vv.com/upload/sod/artist/Music/14/04/1397703313205.jpg","s":[["2134005","世界那么大我想去看看","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/04/21/15042117595624306965.mp3"],["4204042","主要看气质","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/12/20/15122022241245644571.mp3"],["635653","乱炖style《非诚勿聚》","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/02/09/14020914111403578991.mp3"],["1732802","二零一舞","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/12/30/14123000241496190417.mp3"],["509924","你不离我不弃","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/09/10/13091016080004472837.mp3"],["4806469","再给我一次微笑","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/06/20/16062000492762373168.mp3"],["1036688","天上不会掉馅饼","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/10/15/14101510462610666430.mp3"],["5274149","我不是徐峥","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/12/30/client16123009261578599493.mp3"],["974206","手机不是好东西","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/09/19/14091920200241404309.mp3"],["2646662","抢红包","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/08/27/15082715415993735970.mp3"],["503264","梁祝情歌","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/08/30/13083023042314768377.mp3"],["646673","油菜花之恋","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/02/21/14022110073909417051.mp3"],["490152","老婆","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/08/13/13081311393462417388.mp3"],["938580","老婆我冤","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/09/03/14090321465555170852.mp3"],["401969","请别再相信我爱你","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/04/21/13042110120751463156.mp3"],["408243","请别相信我爱你","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/04/29/13042915491083227648.mp3"],["432428","请别相信我爱你（伴奏）","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/05/29/13052916505203194436.mp3"],["498410","谁是谁老公全是临时工","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/08/24/13082413204189674538.mp3"],["619333","马上有钱","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/01/17/14011719005208860351.mp3"],["640268","骑着单车谈恋爱","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/02/14/14021415390967860636.mp3"]]},{"u":"416258302","n":"司徒兰芳","i":"https://images.51vv.com/upload/sod/artist/Music/17/03/1488528659843.jpg","s":[["2110677","一生只牵你的手","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/04/15/15041514131391096295.mp3"],["598500","司徒兰芳&赵真-不要在我转身之后掉泪","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122616203145175802.mp3"],["598497","司徒兰芳&黑龙-三天","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122616191769280882.mp3"],["598516","司徒兰芳-友谊地久天长","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122616244954884552.mp3"],["598514","司徒兰芳-善意的谎言","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122616242933808974.mp3"],["598513","司徒兰芳-情路","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122616235708072965.mp3"],["598504","司徒兰芳-爱就爱疯","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122616212323917398.mp3"],["598505","司徒兰芳-爱是那么浪DJ Mosen Mix","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122616214836424887.mp3"],["598503","司徒兰芳-爱的草原情的河","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122616210448648775.mp3"],["598511","司徒兰芳-红尘永相伴","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122616233758818488.mp3"],["598507","司徒兰芳-错过了缘分错过了你","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122616221989012966.mp3"],["598518","司文&司徒兰芳&铁热沁夫&韩雯淇-新年快乐歌","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122616251319563817.mp3"],["598521","司文&司徒兰芳-蝴蝶翩翩飞 (DJ版)","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122616254025812853.mp3"],["598488","妹妹的酒","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122616145644314356.mp3"],["598524","张雷&司徒兰芳-牛郎织女","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122616263510319022.mp3"],["4008332","情绳","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/11/05/15110514435893468498.mp3"],["598522","田梓呈&司徒兰芳-幸福感","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122616260814490155.mp3"],["598491","石梅&司徒兰芳-闺蜜","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122616155560275944.mp3"],["598526","赵兵&司徒兰芳-叫一声二奶奶","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122616270238819083.mp3"],["4008342","转世桃花","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/11/05/15110514453464381448.mp3"]]},{"u":"419580562","n":"张雷","i":"https://images.51vv.com/upload/sod/artist/Music/14/04/1397718104850.jpg","s":[["598541","一刀两断DJ","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122616323081330934.mp3"],["598532","万能钥匙DJ","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122616294475391094.mp3"],["598515","你偷了我的爱","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122616243915347333.mp3"],["598520","你想飞就去飞","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122616252516965795.mp3"],["598512","你摊上事儿了","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122616235576306511.mp3"],["598562","天变地变心不变","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122616424639025170.mp3"],["598528","如果我的离开可以成全你们的爱","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122616275368773218.mp3"],["598498","寂寞的时候唱情歌","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122616201819894090.mp3"],["598523","情歌越唱越心酸","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122616263206664660.mp3"],["598538","无情的情歌","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122616313884498959.mp3"],["598555","水杯","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122616391851152680.mp3"],["598560","没人疼爱的男人","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122616410357232853.mp3"],["598493","沧桑情歌","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122616175239469062.mp3"],["598552","爱伤的粉碎","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122616374863363370.mp3"],["598509","男人苦点算什么","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122616225206464660.mp3"],["650387","让爱随风飞","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/02/25/14022513480930359447.mp3"],["598543","证明DJ","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122616333283340097.mp3"],["598547","请你接受我的爱","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122616345088983257.mp3"],["598506","那一段情DJ","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122616215380914480.mp3"],["598494","错误的相恋","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122616185076738674.mp3"]]},{"u":"412037316","n":"李泽坚","i":"https://images.51vv.com/upload/sod/artist/Music/14/04/1397718049155.jpg","s":[["615454","一追再追","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/01/13/14011318442002608519.mp3"],["599146","上班上班","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/27/13122710121012226333.mp3"],["599148","上瘾的毒药","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/27/13122710125999991004.mp3"],["599138","不能厮守的爱.","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/27/13122710082213454118.mp3"],["615451","你把什么都带着","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/01/13/14011318422497972325.mp3"],["615439","冰冷的绝对","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/01/13/14011318344285975040.mp3"],["622025","分手最痛快","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/01/20/14012018331013219361.mp3"],["615450","妹妹的酒","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/01/13/14011318411800377908.mp3"],["599143","平安最好","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/27/13122710105873806865.mp3"],["615444","春秋依然","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/01/13/14011318363985822678.mp3"],["599139","春秋依然","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/27/13122710091478343040.mp3"],["599137","爱情不能当饭吃","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/27/13122710072717749809.mp3"],["674183","痛了还想爱","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/03/21/14032109283251357165.mp3"],["599152","相亲不相爱","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/27/13122710144784087421.mp3"],["615449","美丽的家园","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/01/13/14011318402991609608.mp3"],["599151","讨债难","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/27/13122710135309049237.mp3"],["622074","越陷越深越心痛 李泽坚","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/01/20/14012019124368316202.mp3"],["599155","这一次我是真的失去了你","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/27/13122710153731280838.mp3"],["622026","分手最痛快 伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/01/20/14012018333785180140.mp3"],["622014","越陷越深越心痛-伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/01/20/14012018045675371164.mp3"]]},{"u":"414829467","n":"王觉","i":"https://images.51vv.com/upload/sod/artist/Music/14/07/1406266037490.jpg","s":[["851995","中国好兄弟","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/07/25/14072511585960618860.mp3"],["916190","单声旋律","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/08/25/14082508112041997724.mp3"],["852017","唱情歌的人","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/07/25/14072512101401684248.mp3"],["862499","好老婆","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/07/30/14073017100738227473.mp3"],["1816684","放手2015","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/01/22/15012212421200069314.mp3"],["929687","男人","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/08/31/14083109302061855525.mp3"],["852007","男人为什么沉默","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/07/25/14072512053874565894.mp3"],["875567","红尘情劫","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/08/07/14080709141800051990.mp3"],["852027","缘已尽情难了","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/07/25/14072512164387732976.mp3"],["2409708","远走","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/07/02/15070215493359555156.mp3"],["852050","中国好兄弟（伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/07/25/14072512304615034240.mp3"],["916203","单声旋律（伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/08/25/14082508160040455075.mp3"],["852069","唱情歌的人（伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/07/25/14072512402309619070.mp3"],["862544","好老婆（伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/07/30/14073017332130978094.mp3"],["1816688","放手2015（伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/15/01/22/15012212455959400481.mp3"],["852064","男人为什么沉默（伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/07/25/14072512360430577301.mp3"],["929693","男人（伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/08/31/14083109335734360875.mp3"],["875569","红尘情劫（伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/08/07/14080709170664993302.mp3"],["852078","缘已尽情难了（伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/07/25/14072512434745300948.mp3"],["2409726","远走（伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/15/07/02/15070215512219399357.mp3"]]},{"u":"4112170","n":"田娟","i":"https://images.51vv.com/upload/sod/artist/Music/14/08/1408937475524.jpg","s":[["7092223","不想说-Mix","yc","https://chuangshicdn.data.mvbox.cn/music/yc/20/04/14/20041420123021694915.mp3"],["5436639","习主席是我们的金太阳 长河","yc","https://chuangshicdn.data.mvbox.cn/music/yc/17/03/23/17032314531217526039.mp3"],["6700935","余生有你(歌曲）","yc","https://chuangshicdn.data.mvbox.cn/music/yc/19/06/15/19061500101339433878.mp3"],["6439697","你的出现是我的遇见","yc","https://chuangshicdn.data.mvbox.cn/music/yc/18/12/03/18120315185269215456.mp3"],["5539030","启航2 MIX","yc","https://chuangshicdn.data.mvbox.cn/music/yc/17/05/10/17051014554913044821.mp3"],["5483732","春天醒来 长河5623118-20120226193838","yc","https://chuangshicdn.data.mvbox.cn/music/yc/17/04/13/17041314155594750748.mp3"],["5852896","杨梓文祺 - 合欢树下","yc","https://chuangshicdn.data.mvbox.cn/music/yc/17/10/24/17102413333373210626.mp3"],["5271677","田娟 唱红尘","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/12/28/16122823495696844020.mp3"],["5161522","田娟-习水为家(补录版)","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/11/07/16110723324222819148.mp3"],["4954700","田娟-伤心的女人2","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/08/12/16081213532545619856.mp3"],["5493614","田娟-想你是我说不出来的幸福","yc","https://chuangshicdn.data.mvbox.cn/music/yc/17/04/17/17041722063659258712.mp3"],["6870441","田娟-我想你在每一天(BGV)","yc","https://chuangshicdn.data.mvbox.cn/music/yc/19/10/23/19102322080898600493.mp3"],["6154245","田娟-爱向何处","yc","https://chuangshicdn.data.mvbox.cn/music/yc/18/05/24/18052422313113810377.mp3"],["5022266","田娟-老妈2","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/09/07/16090723162114877231.mp3"],["5030316","老妈","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/09/11/16091113382724564012.mp3"],["5022246","老妈","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/09/07/16090723013624524862.mp3"],["5756483","若你也听过一首悲伤的歌2 MIX","yc","https://chuangshicdn.data.mvbox.cn/music/yc/17/08/30/17083023120625993919.mp3"],["7029786","让爱永驻","yc","https://chuangshicdn.data.mvbox.cn/music/yc/20/02/28/client20022800003419296628.mp3"],["5790022","那个夏季2 MIX","yc","https://chuangshicdn.data.mvbox.cn/music/yc/17/09/19/17091900190596693708.mp3"],["6350320","领航中国","yc","https://chuangshicdn.data.mvbox.cn/music/yc/18/09/29/18092920442611523122.mp3"]]},{"u":"416270405","n":"石梅","i":"https://images.51vv.com/upload/sod/artist/Music/14/04/1397718195773.jpg","s":[["599185","你是我今世最美的缘","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/27/13122710410548428292.mp3"],["599188","你说会爱我一辈子","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/27/13122710435459164025.mp3"],["598751","变心","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122619434231373707.mp3"],["599161","婚戒","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/27/13122710193033310465.mp3"],["599198","小小的童话","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/27/13122710553094587168.mp3"],["599191","平凡女人","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/27/13122710472554754890.mp3"],["599211","幸福元素","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/27/13122711070822525127.mp3"],["599154","怀念Rock And Roll","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/27/13122710150741191880.mp3"],["599165","恋上你的人 丢了我的魂","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/27/13122710223964288189.mp3"],["599196","我是幸福的","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/27/13122710524666264974.mp3"],["600343","所以爱情","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/28/13122817330051441577.mp3"],["599201","月亮情歌","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/27/13122710575141272670.mp3"],["599169","没说不爱你 (feat. 何龙雨)","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/27/13122710280321192997.mp3"],["599136","等待","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/27/13122710062519793964.mp3"],["599172","美丽天使","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/27/13122710322318129081.mp3"],["599177","美丽天使DJ版","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/27/13122710354901931811.mp3"],["599144","花朵","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/27/13122710110632574333.mp3"],["599208","要的不是你","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/27/13122711053681391436.mp3"],["1890283","远去的情人","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/02/12/15021215423047938297.mp3"],["598763","错过的的情人","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122619525435141751.mp3"]]},{"u":"401861354","n":"贺一航","i":"https://images.51vv.com/upload/sod/artist/Music/17/03/1488515710641.jpg","s":[["312909","一个人的寂寞两个人的错--贺一航","yc","https://chuangshicdn.data.mvbox.cn/music/yc/12/12/12/12121212010187.mp3"],["312915","为什么你要离开我--贺一航","yc","https://chuangshicdn.data.mvbox.cn/music/yc/12/12/12/12121212094551.mp3"],["312990","伤心的情歌--贺一航","yc","https://chuangshicdn.data.mvbox.cn/music/yc/12/12/12/12121214263271.mp3"],["312987","你就这样把我丢下 --贺一航","yc","https://chuangshicdn.data.mvbox.cn/music/yc/12/12/12/12121214193945.mp3"],["2812290","你这样到底累不累","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/10/12/15101217213790924363.mp3"],["312921","傻傻的爱傻傻等待--贺一航","yc","https://chuangshicdn.data.mvbox.cn/music/yc/12/12/12/12121212202892.mp3"],["312933","别说你还想着他--贺一航","yc","https://chuangshicdn.data.mvbox.cn/music/yc/12/12/12/12121212435539.mp3"],["4927686","听说你也回来过","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/08/02/16080211320632366913.mp3"],["871498","唱首情歌给你听","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/08/04/14080414031254306391.mp3"],["871493","心碎的爱情 最终版","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/08/04/14080413595508548951.mp3"],["3995274","思念绵绵无期","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/11/02/15110211180604145211.mp3"],["312986","情伤--贺一航","yc","https://chuangshicdn.data.mvbox.cn/music/yc/12/12/12/12121214150123.mp3"],["2542103","是爱情老了还是我们老了","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/08/07/15080713471019158751.mp3"],["707140","有家的男人你不能碰","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/04/21/14042113461518801158.mp3"],["2412329","爱你不一定要拥有","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/07/03/15070310241559861232.mp3"],["312930","爱到心碎也无悔--贺一航","yc","https://chuangshicdn.data.mvbox.cn/music/yc/12/12/12/12121212382386.mp3"],["312976","看不了你哭--贺一航","yc","https://chuangshicdn.data.mvbox.cn/music/yc/12/12/12/1212121351008.mp3"],["2683499","难道幸福只是传说","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/09/06/15090616065722307193.mp3"],["312984","雪花--贺一航","yc","https://chuangshicdn.data.mvbox.cn/music/yc/12/12/12/12121214090628.mp3"],["4927691","听说你也回来过（伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/16/08/02/16080211344134981945.mp3"]]},{"u":"414931067","n":"赵小兵","i":"https://images.51vv.com/upload/sod/artist/Music/14/04/1397718075789.jpg","s":[["685326","只要你好好的我无所谓","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/03/31/14033115280286838957.mp3"],["695101","唐僧也疯狂","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/04/10/14041014252313930570.mp3"],["598455","如果我能替你流眼泪","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122615545637048181.mp3"],["673005","少女","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/03/20/14032010581208005426.mp3"],["1734549","情歌就该用情唱","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/12/30/14123014471185441458.mp3"],["598428","我不是歌手","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122615225616503953.mp3"],["598449","我和小伙伴都惊呆了","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122615493131014413.mp3"],["1771329","我想静静 DJ版","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/01/09/15010910135040116245.mp3"],["1771283","我想静静 秋裤大叔(赵小兵)","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/01/09/15010910024598812435.mp3"],["617083","我这样的男人","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/01/15/14011513553033872792.mp3"],["1837899","打工的人","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/01/28/15012809490246975866.mp3"],["1813258","拼命三郎","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/01/21/15012113150633503543.mp3"],["598432","无情的情歌","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122615255573649097.mp3"],["598454","沧桑情歌","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122615533554874550.mp3"],["673006","爱似烟火","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/03/20/14032010592100704747.mp3"],["1882393","红包","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/02/10/15021011160322134551.mp3"],["598434","老革命遇到新问题","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122615293403824794.mp3"],["1962253","谁都没有错","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/03/09/15030910543548233124.mp3"],["598447","跳槽之歌","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122615481851354089.mp3"],["918906","问禅师","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/08/26/14082609374927434102.mp3"]]},{"u":"418749056","n":"龙飞","i":"https://images.51vv.com/upload/sod/artist/Music/15/04/1427869038620.jpg","s":[["2051454","一万次伤心（龙飞","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/03/31/15033116525325414636.mp3"],["2052549","一曲相思","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/03/31/15033120340334294378.mp3"],["2052472","不再为你改变","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/03/31/15033120213289299955.mp3"],["2052431","中国画","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/03/31/15033120171687860608.mp3"],["2051154","亲爱的你在哪里（龙飞）发行版","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/03/31/15033115475866030302.mp3"],["2051617","你是我的缘（龙飞 郭","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/03/31/15033117294504522660.mp3"],["2051129","只爱这一次（云菲菲VS龙飞）发行版","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/03/31/15033115441843806376.mp3"],["2052379","只能更爱你","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/03/31/15033119575145365486.mp3"],["2051526","如果我想你（龙飞）","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/03/31/15033117084271753252.mp3"],["2052314","少跟我扯","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/03/31/15033119551388468151.mp3"],["2051477","春暖花开（龙飞 张冬玲","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/03/31/15033116595640693193.mp3"],["2051143","月夜相思情（龙飞VS云菲菲）发行版","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/03/31/15033115455870004894.mp3"],["2051490","爱上爱情爱上你（龙飞 梦然）","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/03/31/15033117053546739128.mp3"],["2052502","羡慕嫉妒恨","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/03/31/15033120272197562498.mp3"],["2051432","阿哥阿妹（龙飞VS贺世哲）","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/03/31/15033116451382533089.mp3"],["2053153","龙飞 - 你是我心肝宝贝","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/03/31/15033122315494558262.mp3"],["2053051","龙飞 - 前世有梦今生圆","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/03/31/15033122100693410686.mp3"],["2053077","龙飞 - 爱恨情歌","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/03/31/15033122133500104744.mp3"],["2053131","龙飞、门丽 - 亲爱的你在哪里 - Dj版","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/03/31/15033122220398512666.mp3"],["2052391","龙飞心里有个你","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/03/31/15033120102325080368.mp3"]]},{"u":"413235917","n":"晏明龙","i":"https://images.51vv.com/upload/sod/artist/Music/14/04/1397718132562.jpg","s":[["598694","你把爱给了谁","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122618271974515647.mp3"],["598689","分手以后做个朋友","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122618252764846723.mp3"],["615415","别再骗我","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/01/13/14011318060386286860.mp3"],["598686","别对我说谎","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122618225072347625.mp3"],["598688","多情的打扰","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122618243203108199.mp3"],["615420","我爱你你却爱着他","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/01/13/14011318094610939704.mp3"],["598695","我要的感觉","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122618280937070295.mp3"],["615419","戒了烟戒了你","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/01/13/14011318084435051326.mp3"],["615418","放飞梦想","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/01/13/14011318072519615390.mp3"],["598636","最情歌","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122617191651337712.mp3"],["615413","爱的太累","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/01/13/14011318040077083143.mp3"],["598632","爱让我们在一起","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122617175513158659.mp3"],["598683","真的好爱你","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122618192581685105.mp3"],["598692","离开你不是我的错","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122618262948177861.mp3"],["598684","被情伤过的女人","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122618210435805910.mp3"]]},{"u":"4466600","n":"彭运铝","i":"https://images.51vv.com/upload/sod/artist/Music/14/11/1414999684858.jpg","s":[["25947","不舞不型","yc","https://chuangshicdn.data.mvbox.cn/d/music/yc/10/08/12/10081215210439.mp3"],["156923","从此以后你是你我是我","yc","https://chuangshicdn.data.mvbox.cn/music/yc/12/01/11/12011113105711.mp3"],["25960","依偎着我哭","yc","https://chuangshicdn.data.mvbox.cn/d/music/yc/10/08/12/10081215460923.mp3"],["4040669","加油吧好兄弟-彭运铝","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/11/12/15111219582965541884.mp3"],["482503","太意外","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/08/02/13080216410934088686.mp3"],["1471363","撒哟娜拉爱人思密达-彭运铝","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/11/03/14110314564194711159.mp3"],["482497","新不舞不型","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/08/02/13080216364184282003.mp3"],["1471340","暗火-彭运铝","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/11/03/14110314324231256086.mp3"],["1471354","有彭自远方来-彭运铝","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/11/03/14110314534510776128.mp3"],["25952","没选错","yc","https://chuangshicdn.data.mvbox.cn/d/music/yc/10/08/12/10081215300097.mp3"],["156926","深圳深圳","yc","https://chuangshicdn.data.mvbox.cn/music/yc/12/01/11/12011113155128.mp3"],["482492","爱情规则","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/08/02/13080216284797729825.mp3"],["156925","让我再一次抱着你入睡","yc","https://chuangshicdn.data.mvbox.cn/music/yc/12/01/11/12011113140954.mp3"],["482495","阿依古丽","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/08/02/13080216330888397828.mp3"]]},{"u":"408635052","n":"王子皓","i":"https://images.51vv.com/upload/sod/artist/Music/14/11/1415673101619.jpg","s":[["2072483","一直深爱着你","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/04/05/15040520564376888343.mp3"],["1484669","千年爱恋","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/11/08/14110816463454553046.mp3"],["1484732","千年爱恋 -DJ聚龙音响出品Mix","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/11/08/14110817032504684621.mp3"],["437200","多么想抱着你","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/06/05/13060505270779853844.mp3"],["437203","爱的魔法师","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/06/05/13060505312156889413.mp3"],["437207","爱的魔法师（DJ版）","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/06/05/13060505404646538703.mp3"],["1507815","王子皓-超级男神-恰恰舞曲","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/11/15/14111518484359218695.mp3"],["1484663","超级男神","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/11/08/14110816413387662415.mp3"],["1485361","千年爱恋-伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/11/08/14110820333973612349.mp3"],["437199","多么想抱着你","bz","https://chuangshicdn.data.mvbox.cn/music/bz/13/06/05/13060505253285102106.mp3"],["437209","多么想抱着你（DJ版）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/13/06/05/13060505445669879107.mp3"],["437202","爱的魔法师","bz","https://chuangshicdn.data.mvbox.cn/music/bz/13/06/05/13060505294856746487.mp3"],["437205","爱的魔法师（DJ版）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/13/06/05/13060505365764061770.mp3"],["1485340","超级男神-原版伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/11/08/14110820285604698552.mp3"]]},{"u":"414507423","n":"苏威","i":"https://images.51vv.com/upload/sod/artist/Music/14/07/1406278339177.jpg","s":[["852684","一亿年以后","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/07/25/14072517264934594316.mp3"],["851959","人在征途","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/07/25/14072511254928777650.mp3"],["852105","天王本色","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/07/25/14072512571955682678.mp3"],["851901","忘掉","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/07/25/14072510442243558852.mp3"],["852015","残局","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/07/25/14072512092377636306.mp3"],["851936","苏苏的心","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/07/25/14072511090538948307.mp3"],["852082","闯","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/07/25/14072512444168161661.mp3"],["852496","一亿年以后","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/07/25/14072515541223909168.mp3"],["852467","人在征途","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/07/25/14072515283919254284.mp3"],["852479","天王本色","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/07/25/14072515425128343053.mp3"],["852489","忘掉","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/07/25/14072515474832662074.mp3"],["852448","残局","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/07/25/14072515170111857043.mp3"],["852472","苏苏的心","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/07/25/14072515331019296415.mp3"],["852462","闯","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/07/25/14072515234222768761.mp3"]]},{"u":"476943485","n":"郑知文","i":"https://images.51vv.com/upload/sod/artist/Music/17/08/1502695815858.jpg","s":[["5725113","关爱","yc","https://chuangshicdn.data.mvbox.cn/music/yc/17/08/14/17081418352927243742.mp3"],["5725099","分手容易相爱难","yc","https://chuangshicdn.data.mvbox.cn/music/yc/17/08/14/17081418312387253042.mp3"],["5725088","唱情歌的人不流泪","yc","https://chuangshicdn.data.mvbox.cn/music/yc/17/08/14/17081418283339634848.mp3"],["5725094","带我走吧2016","yc","https://chuangshicdn.data.mvbox.cn/music/yc/17/08/14/17081418290953161773.mp3"],["5725096","得不到就放手","yc","https://chuangshicdn.data.mvbox.cn/music/yc/17/08/14/17081418305777739126.mp3"],["5725115","恨过的心流着泪","yc","https://chuangshicdn.data.mvbox.cn/music/yc/17/08/14/17081418373426378835.mp3"],["5725106","故乡","yc","https://chuangshicdn.data.mvbox.cn/music/yc/17/08/14/17081418341378275571.mp3"],["5725085","曾经最爱我的人","yc","https://chuangshicdn.data.mvbox.cn/music/yc/17/08/14/17081418275556820832.mp3"],["5724865","爱上了瘾","yc","https://chuangshicdn.data.mvbox.cn/music/yc/17/08/14/17081416332096518748.mp3"],["5724868","爱上你的秀发","yc","https://chuangshicdn.data.mvbox.cn/music/yc/17/08/14/17081416341411796200.mp3"],["5724859","爱的忠诚","yc","https://chuangshicdn.data.mvbox.cn/music/yc/17/08/14/17081416305458767938.mp3"],["5725101","风中的一滴泪","yc","https://chuangshicdn.data.mvbox.cn/music/yc/17/08/14/17081418320735038144.mp3"],["5725104","风中等候","yc","https://chuangshicdn.data.mvbox.cn/music/yc/17/08/14/17081418324128692455.mp3"]]},{"u":"418268920","n":"阿斯根","i":"https://images.51vv.com/upload/sod/artist/Music/15/06/1433408812844.jpg","s":[["1869606","一起去西藏","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/02/06/15020616394880802317.mp3"],["1869583","亲亲蓝","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/02/06/15020616352423080366.mp3"],["2224017","喇嘛仟","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/05/15/15051510214658233371.mp3"],["4621848","在那东山顶上","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/04/22/16042209083522063958.mp3"],["1869554","大大大草原","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/02/06/15020616282047786652.mp3"],["1869592","新民歌","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/02/06/15020616372153289453.mp3"],["4767715","明灯","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/06/07/16060710433953407240.mp3"],["1869520","最远的你最近的爱","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/02/06/15020616200664280632.mp3"],["1869573","米亚罗公主","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/02/06/15020616333332593341.mp3"],["4916664","花开红原","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/07/29/16072909354663307387.mp3"],["1869541","阿妈教我的歌（藏语版）","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/02/06/15020616263585435262.mp3"],["1869420","雪域情歌","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/02/06/15020615502279066655.mp3"],["4621851","在那东山顶上 伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/16/04/22/16042209095760679993.mp3"]]},{"u":"415980446","n":"高寒","i":"https://images.51vv.com/upload/sod/artist/Music/14/04/1397718034497.jpg","s":[["599168","《亲爱的我想你了》","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/27/13122710275054923627.mp3"],["616549","亲亲","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/01/14/14011420155355927224.mp3"],["658251","亲爱的朋友","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/03/06/14030601523811030264.mp3"],["616553","傻妞妞","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/01/14/14011420253362437016.mp3"],["616581","女儿红","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/01/14/14011421081288169088.mp3"],["616551","情罪","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/01/14/14011420210129304749.mp3"],["616563","月光美人","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/01/14/14011420422757867067.mp3"],["616561","游离的爱","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/01/14/14011420373901401641.mp3"],["616527","爱情的苦","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/01/14/14011419493777042018.mp3"],["616435","爱的天使","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/01/14/14011417432665071920.mp3"],["616557","误会","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/01/14/14011420300463418070.mp3"],["667406","《情罪》女声版","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/03/15/14031501431536230992.mp3"],["667410","《梦》女声版伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/03/15/14031501481732392676.mp3"]]},{"u":"415992878","n":"尚裘峰","i":"https://images.51vv.com/upload/sod/artist/Music/14/04/1397718091398.jpg","s":[["598298","一声叹息","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122613560426248631.mp3"],["598326","不流泪的爱","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122614110832339744.mp3"],["598317","买不起","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122614061953442495.mp3"],["598304","像疯子一样快乐","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122613593240162112.mp3"],["598310","心泪","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122614032105501089.mp3"],["598307","想你的时候想流泪","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122614012677197952.mp3"],["598314","我的脆弱只有你知道","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122614050659735620.mp3"],["598308","爱你恨你却想你","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122614022266242720.mp3"],["598319","爱有三分毒","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122614072550066395.mp3"],["598305","爱的角落","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122614003301767279.mp3"],["598302","美好时光","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122613581864929706.mp3"],["598323","艳遇","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122614081954783467.mp3"]]},{"u":"416032479","n":"晨熙","i":"https://images.51vv.com/upload/sod/artist/Music/14/04/1397718157394.jpg","s":[["598366","不要再骗我","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122614353584678428.mp3"],["598371","二十年","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122614375653994110.mp3"],["598359","二时代","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122614324117222905.mp3"],["598369","你还是心太软","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122614372286994324.mp3"],["598350","再见了我的爱人","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122614282891794827.mp3"],["598356","别让我心碎","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122614311502181535.mp3"],["598343","情人靠不住","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122614253572643497.mp3"],["598348","我和小伙伴都惊呆了","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122614272252814742.mp3"],["598357","无情的情歌","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122614314430958572.mp3"],["1621632","烛光泛舟","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/12/04/14120411032151068409.mp3"],["598373","爱的悲歌","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122614385080827468.mp3"],["598361","玩火的女人（电音版）","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122614332918232964.mp3"]]},{"u":"415327718","n":"郭少杰","i":"https://images.51vv.com/upload/sod/artist/Music/17/03/1488513411215.jpg","s":[["802489","一曲红尘","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/07/02/14070219471043239876.mp3"],["803173","两只小蜜蜂","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/07/03/14070307483969831909.mp3"],["803171","中国脊梁","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/07/03/14070307443804372189.mp3"],["803183","为你守候","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/07/03/14070307570544207835.mp3"],["803181","四国志","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/07/03/14070307543597122457.mp3"],["803166","怪我太认真","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/07/03/14070307395760078179.mp3"],["836858","把钱赚美了","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/07/17/14071715243791056364.mp3"],["803168","既生瑜何生亮","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/07/03/14070307414072587805.mp3"],["803174","马上皇帝","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/07/03/14070307502569223776.mp3"],["3980720","一曲红尘 伴奏A调带和声","bz","https://chuangshicdn.data.mvbox.cn/music/bz/15/10/29/15102918213629237108.mp3"],["3980765","一曲红尘+伴奏B调带和声","bz","https://chuangshicdn.data.mvbox.cn/music/bz/15/10/29/15102918371441174776.mp3"],["803191","把钱赚美了","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/07/03/14070308022601386188.mp3"]]},{"u":"407820616","n":"巴桑拉姆","i":"https://images.51vv.com/upload/sod/artist/Music/14/04/1397718210796.jpg","s":[["608895","圣洁的西藏","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/01/07/14010710500868156824.mp3"],["2213237","康巴汉子我的情郎","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/05/12/15051214091459376951.mp3"],["702861","我的家乡香格里拉","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/04/17/14041714225552935544.mp3"],["849955","我要去拉萨","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/07/24/14072410533462268455.mp3"],["425051","梦中的雪莲花","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/05/20/13052014040074713703.mp3"],["2766881","等你来爱","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/09/29/15092914081878896884.mp3"],["2319568","红火火","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/06/09/15060915534028737942.mp3"],["425776","纳木措恋人","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/05/21/13052113020200846219.mp3"],["2661082","美丽的香格里拉","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/08/31/15083115021546766606.mp3"],["2513148","辽阔之外","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/07/30/15073014295294192422.mp3"],["519943","雪山姑娘","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/09/25/13092517460601096439.mp3"]]},{"u":"402571962","n":"海镔","i":"https://images.51vv.com/upload/sod/artist/Music/14/04/1397700052319.jpg","s":[["289380","伤我感情骗我昨天","yc","https://chuangshicdn.data.mvbox.cn/music/yc/12/11/02/12110211480937.mp3"],["1042283","你从未走远","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/10/17/14101715434624093677.mp3"],["289396","你曾是我唯一","yc","https://chuangshicdn.data.mvbox.cn/music/yc/12/11/02/12110212072291.mp3"],["289401","傻傻莎莎","yc","https://chuangshicdn.data.mvbox.cn/music/yc/12/11/02/1211021216259.mp3"],["605970","我只想和你在一起","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/01/04/14010402400582283830.mp3"],["612297","我只想和你在一起dj","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/01/10/14011016505038584087.mp3"],["289369","爱你最后伤了我自己","yc","https://chuangshicdn.data.mvbox.cn/music/yc/12/11/02/12110211374868.mp3"],["289411","爱你最后伤了我自己DJ","yc","https://chuangshicdn.data.mvbox.cn/music/yc/12/11/02/12110212435046.mp3"],["611375","我只想和你在一起","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/01/09/14010917193817220101.mp3"],["659724","我只想和你在一起《缺女声》","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/03/07/14030716072180907030.mp3"],["659713","我只想和你在一起《缺男声》","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/03/07/14030716013978191332.mp3"]]},{"u":"469420581","n":"羽哲","i":"https://images.51vv.com/upload/sod/artist/Music/16/02/1454312039044.jpg","s":[["4369558","丢掉了工作丢掉了你-羽哲","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/02/01/16020114284236748018.mp3"],["4369573","丢掉了工作丢掉了你-羽哲（DJ版）","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/02/01/16020114334117228387.mp3"],["4369718","唯一的结果-羽哲","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/02/01/16020115180876480764.mp3"],["4369566","没钱没人爱-羽哲","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/02/01/16020114311800692043.mp3"],["4366596","羽哲 - 没钱没人爱(DJ版)","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/01/31/16013116404840076024.mp3"],["4369782","羽哲-丢掉了工作丢掉了你-(广场舞.吉特巴)","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/02/01/16020115325208301500.mp3"],["4366590","羽哲 - 没钱没人爱 - DJ伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/16/01/31/16013116374416474004.mp3"],["4369751","羽哲-丢掉了工作丢掉了你-DJ伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/16/02/01/16020115273793200602.mp3"],["4369744","羽哲-丢掉了工作丢掉了你-原版伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/16/02/01/16020115262617966225.mp3"],["4369761","羽哲-唯一的结果-原版伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/16/02/01/16020115292056830647.mp3"],["4369728","羽哲-没钱没人爱-原版伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/16/02/01/16020115220394786111.mp3"]]},{"u":"410213496","n":"东方红艳","i":"https://images.51vv.com/upload/sod/artist/Music/14/04/1397718063469.jpg","s":[["598546","中国茶","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122616342828381266.mp3"],["598559","回头望草原","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122616405746903328.mp3"],["598549","天天把歌唱","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122616361561335776.mp3"],["598536","我的情人在草原","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122616305618544811.mp3"],["598502","扎西哥哥","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122616204529601412.mp3"],["598540","春风吹啊吹","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122616322764358387.mp3"],["598508","梦江南","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122616223885852225.mp3"],["598553","水乡温柔","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122616382561155855.mp3"],["598531","美丽传奇","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122616293361755855.mp3"],["598564","骑上骏马回草原","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122616443667204656.mp3"]]},{"u":"413852781","n":"郭欢","i":"https://images.51vv.com/upload/sod/artist/Music/14/04/1397718344361.png","s":[["598453","不再挽留","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122615525787231284.mp3"],["598439","云的爱情","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122615373536576745.mp3"],["598468","其实我的心没走","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122616034990256260.mp3"],["599466","妈妈的手","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/27/13122717062977764929.mp3"],["598444","我爱你不是因为你爱我","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122615410066231643.mp3"],["598452","我知道我很傻","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122615521903212149.mp3"],["598463","最后的爱人","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122616005696133289.mp3"],["598465","爱情走了你还在","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122616013436338560.mp3"],["598469","缘分在哪里","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122616044479068795.mp3"],["598441","黑名单上的人","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122615401329935173.mp3"]]},{"u":"401698465","n":"李雨儿","i":"https://images.51vv.com/upload/sod/artist/Music/14/04/1397718319434.jpg","s":[["315362","《雨花石》李雨儿独唱版","yc","https://chuangshicdn.data.mvbox.cn/music/yc/12/12/16/12121617381016.mp3"],["315367","云上山歌","yc","https://chuangshicdn.data.mvbox.cn/music/yc/12/12/16/12121617413965.mp3"],["315374","再唱支歌给党听","yc","https://chuangshicdn.data.mvbox.cn/music/yc/12/12/16/12121617473482.mp3"],["320040","凤凰之恋","yc","https://chuangshicdn.data.mvbox.cn/music/yc/12/12/25/12122516594587.mp3"],["320027","南飞雁","yc","https://chuangshicdn.data.mvbox.cn/music/yc/12/12/25/12122516440119.mp3"],["315373","因为爱+李雨儿","yc","https://chuangshicdn.data.mvbox.cn/music/yc/12/12/16/12121617462555.mp3"],["320028","梦飞翔","yc","https://chuangshicdn.data.mvbox.cn/music/yc/12/12/25/12122516465944.mp3"],["315370","爱郎的心","yc","https://chuangshicdn.data.mvbox.cn/music/yc/12/12/16/12121617444563.mp3"],["320033","爱郎的心（伴奏）","yc","https://chuangshicdn.data.mvbox.cn/music/yc/12/12/25/12122516511510.mp3"]]},{"u":"473884291","n":"陈咏","i":"https://images.51vv.com/upload/sod/artist/Music/15/12/1451454071071.jpg","s":[["4239441","么么哒","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/12/29/15122919062059543693.mp3"],["4184292","我们做夫妻","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/12/16/15121611535285942845.mp3"],["4830439","新郎新娘","yc","https://chuangshicdn.data.mvbox.cn/music/yc/16/06/28/16062817254701951276.mp3"],["4094972","梦里人","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/11/25/15112512490391935594.mp3"],["4095024","梦里人（DJ版）","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/11/25/15112513022768857161.mp3"],["4094998","梦里人（对唱版）","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/11/25/15112512543727427106.mp3"],["4095055","梦里人（广场舞曲）","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/11/25/15112513112655344337.mp3"],["4095049","梦里人（广场舞版）","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/11/25/15112513091349672013.mp3"],["4095077","梦里人（伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/15/11/25/15112513163803679213.mp3"]]},{"u":"45852013","n":"云飞儿","i":"https://images.51vv.com/upload/sod/artist/Music/17/03/1488516243461.jpg","s":[["1962232","小鲜肉","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/03/09/15030910480827339723.mp3"],["1463343","暖男","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/10/31/14103114061731119436.mp3"],["627244","看透爱情看透你","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/01/27/14012714510971391324.mp3"],["638157","美人窝","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/02/12/14021214060001295534.mp3"],["612183","老婆是天","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/01/10/14011014424914885927.mp3"],["921847","这样也好","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/08/27/14082714441373046867.mp3"],["627246","看透爱情看透你","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/01/27/14012714514764145907.mp3"],["612184","老婆是天 （伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/01/10/14011014432990565081.mp3"]]},{"u":"410807533","n":"王璐岢","i":"https://images.51vv.com/upload/sod/artist/Music/17/03/1488529273188.jpg","s":[["598591","不怕","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122617003086751728.mp3"],["598579","千错万错爱没有错","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122616540689836787.mp3"],["598600","我不是花瓶","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122617040616447419.mp3"],["598596","散场的爱情","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122617012772076251.mp3"],["598589","爱的就是你","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122617000848867927.mp3"],["598603","用情一生","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122617043510897975.mp3"],["598594","留恋从前","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122617010794408769.mp3"],["598593","跟着我狂欢","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/12/26/13122617004972531493.mp3"]]},{"u":"417598422","n":"纳兰","i":"https://images.51vv.com/upload/sod/artist/Music/14/11/1416563908364.jpg","s":[["1691316","为了明天","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/12/18/14121815262431169154.mp3"],["1533660","江南梦","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/11/21/14112117054356300708.mp3"],["1533682","知你知我","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/11/21/14112117083389085123.mp3"],["1894749","祝福千万家","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/02/13/15021323092572497621.mp3"],["1691312","为了明天 伴奏","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/12/18/14121815245541436846.mp3"],["1691279","偶然_（伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/12/18/14121815103277972324.mp3"],["1691265","江南梦（伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/12/18/14121815084856407979.mp3"],["1691308","知你知我（伴奏）","bz","https://chuangshicdn.data.mvbox.cn/music/bz/14/12/18/14121815232903946783.mp3"]]},{"u":"413806092","n":"乌兰托娅","i":"https://images.51vv.com/upload/sod/artist/Music/14/04/1397718302947.jpg","s":[["622817","套马杆","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/01/21/14012118024755795023.mp3"],["622831","心在云上飞","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/01/21/14012118203948009076.mp3"],["622819","我要去西藏","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/01/21/14012118065533262375.mp3"],["622826","新套马杆","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/01/21/14012118124837114489.mp3"],["622828","火红的萨日朗","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/01/21/14012118145528583560.mp3"],["622632","都是时间惹的祸","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/01/21/14012113542591003856.mp3"],["622835","高原蓝","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/01/21/14012118243399477461.mp3"]]},{"u":"414649375","n":"金钰儿","i":"https://images.51vv.com/upload/sod/artist/19/03/bd29bd4dcf83739ffc77dfaa0e04ebbb.jpg","s":[["1498751","亲爱的别让我受伤","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/11/13/14111310172508125050.mp3"],["850627","另一个世界的我","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/07/24/14072417002207968526.mp3"],["2157690","幸福就是你和我","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/04/27/15042719004423237025.mp3"],["850606","戴着面具跳舞","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/07/24/14072416500210818022.mp3"],["1651348","放任爱","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/12/09/14120920083921777089.mp3"],["850617","爱我的人不敢说爱我","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/07/24/14072416552210655743.mp3"],["1356238","贼船","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/10/24/14102416005922568664.mp3"]]},{"u":"402508663","n":"小多","i":"https://images.51vv.com/upload/sod/artist/Music/14/04/1397718266244.png","s":[["430154","不如嫁给我","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/05/27/13052714512633401837.mp3"],["430161","了却尘缘","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/05/27/13052714592791842170.mp3"],["430136","昨夜西湖雨","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/05/27/13052714343502498595.mp3"],["430141","有没有","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/05/27/13052714365786411768.mp3"],["430163","那一年我和你","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/05/27/13052715013225711455.mp3"],["430133","错是你痛是我","yc","https://chuangshicdn.data.mvbox.cn/music/yc/13/05/27/13052714320852832724.mp3"]]},{"u":"416758245","n":"韩旭","i":"https://images.51vv.com/upload/sod/artist/Music/14/09/1411892848310.jpg","s":[["995632","好人就在身边","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/09/28/14092816574852479230.mp3"],["995700","心情舒畅","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/09/28/14092817273197386214.mp3"],["995688","我和妈妈谁漂亮","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/09/28/14092817040276642373.mp3"],["995708","最美中国红","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/09/28/14092817293736638984.mp3"],["995704","祖国万岁","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/09/28/14092817283300528715.mp3"],["2184602","陪陪老娘","yc","https://chuangshicdn.data.mvbox.cn/music/yc/15/05/05/15050511412283063885.mp3"]]},{"u":"416823783","n":"南合文斗","i":"https://images.51vv.com/upload/sod/artist/Music/14/10/1414142418050.jpg","s":[["981092","三字经","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/09/22/14092214452770590064.mp3"],["981112","夏天的晚上","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/09/22/14092214505041208735.mp3"],["952788","某年某月某日","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/09/10/14091016274610740382.mp3"],["981086","让泪化作相思雨","yc","https://chuangshicdn.data.mvbox.cn/music/yc/14/09/22/14092214411373655052.mp3"]]}];
+
+  const ARTISTS = ARTISTS_RAW.map((a) => ({
+    uid: a.u,
+    name: a.n,
+    imageUrl: a.i,
+    songs: a.s,
+    tracks: [],
+    yc: 0,
+    bz: 0,
+  }));
+
+  const ALL_TRACKS = [];
+  const BY_ID = new Map();
+  const BY_UID = new Map();
+  let TOTAL = 0;
+  let YC_TOTAL = 0;
+  let BZ_TOTAL = 0;
+
+  function artistInfo(a) {
+    return { id: "artist:" + a.uid, name: a.name, imageUrl: a.imageUrl };
+  }
+
+  function albumOf(a) {
+    return {
+      id: "artist:" + a.uid,
+      name: a.name,
+      imageUrl: a.imageUrl,
+      artists: [artistInfo(a)],
+    };
+  }
+
+  function makeTrack(a, song) {
+    const [work, title, kind, streamUrl] = song;
+    const page = `${SPACE}/${a.uid}/${kind}/${work}.html`;
+    return {
+      id: `lib|${a.uid}|${kind}|${work}`,
+      name: title,
+      artists: [artistInfo(a)],
+      album: albumOf(a),
+      url: page,
+      kind,
+      _streamUrl: streamUrl,
+    };
+  }
+
+  for (const a of ARTISTS) {
+    a.tracks = a.songs.map((song) => makeTrack(a, song));
+    a.yc = a.tracks.filter((t) => t.kind === "yc").length;
+    a.bz = a.tracks.length - a.yc;
+    BY_UID.set(a.uid, a);
+    TOTAL += a.tracks.length;
+    YC_TOTAL += a.yc;
+    BZ_TOTAL += a.bz;
+    for (const track of a.tracks) {
+      BY_ID.set(track.id, track);
+      ALL_TRACKS.push(track);
+    }
+  }
+
+  function t(text) {
+    return host.t(text);
+  }
+
+  function fail(code, message) {
+    const error = new Error(message || code);
+    error.code = code;
+    return error;
+  }
+
+  function stored(key, fallback) {
+    const value = host.storage.get(key);
+    return value === undefined || value === null ? fallback : value;
+  }
+
+  function keep(key, value) {
+    host.storage.set(key, value);
+  }
+
+  function clean(text) {
+    return String(text == null ? "" : text)
+      .replace(/<script[\s\S]*?<\/script>/gi, " ")
+      .replace(/<style[\s\S]*?<\/style>/gi, " ")
+      .replace(/<[^>]+>/g, " ")
+      .replace(/[\s\u00a0]+/g, " ")
+      .replace(/^[\s\-—_]+|[\s\-—_]+$/g, "")
+      .trim();
+  }
+
+  function legacyCatalogId(id) {
+    const parts = String(id || "").split("|");
+    if (parts[0] === "space" && parts.length >= 4) {
+      return `lib|${parts[1]}|${parts[2]}|${parts[3]}`;
+    }
+    return String(id || "");
+  }
+
+  function findTrack(id) {
+    const key = legacyCatalogId(id);
+    return BY_ID.get(key) || stored("likedTracks", {})[String(id)] || stored("historyTracks", {})[String(id)] || null;
+  }
+
+  function artistOf(id) {
+    const raw = String(id || "").replace(/^artist:/, "");
+    return BY_UID.get(raw) || null;
+  }
+
+  function artistLink(a) {
+    return {
+      title: a.name,
+      subtitle: `原创 ${a.yc} · 伴奏 ${a.bz}`,
+      imageUrl: a.imageUrl,
+      page: `artist:${a.uid}`,
+    };
+  }
+
+  function quickLinks() {
+    return [
+      { title: "全部曲库", subtitle: `${TOTAL} 首 · ${ARTISTS.length} 位歌手`, page: "library" },
+      { title: "原创", subtitle: `${YC_TOTAL} 首`, page: "library:yc" },
+      { title: "伴奏", subtitle: `${BZ_TOTAL} 首`, page: "library:bz" },
+      { title: "歌手目录", subtitle: `${ARTISTS.length} 位`, page: "artists" },
+    ];
+  }
+
+  async function home() {
+    const popular = ARTISTS.slice(0, 10).map(artistLink);
+    const featured = [];
+    for (const a of ARTISTS.slice(0, 12)) {
+      const first = a.tracks.find((t) => t.kind === "yc") || a.tracks[0];
+      if (first && !featured.some((t) => t.id === first.id)) featured.push(first);
+    }
+    const featsBz = [];
+    for (const a of ARTISTS.slice(0, 12)) {
+      const first = a.tracks.find((t) => t.kind === "bz");
+      if (first && !featsBz.some((t) => t.id === first.id)) featsBz.push(first);
+    }
+
+    const sections = [
+      { title: "浏览", links: quickLinks() },
+      { title: "原创精选", tracks: featured.slice(0, 12) },
+      { title: "伴奏精选", tracks: featsBz.slice(0, 12) },
+      { title: "热门歌手", links: popular, morePage: "artists" },
+    ].filter((section) => (section.tracks ? section.tracks.length : section.links.length));
+
+    return {
+      title: "可播放音乐库",
+      subtitle: `${TOTAL} 首 / ${ARTISTS.length} 位歌手`,
+      description: `原创 ${YC_TOTAL} 首，伴奏 ${BZ_TOTAL} 首。5 首 404 已剔除；其余条目均用 Range 请求验证过可播放。`,
+      sections,
+    };
+  }
+
+  function collection(kind) {
+    const label = kind === "yc" ? "原创曲库" : kind === "bz" ? "伴奏曲库" : "全部曲库";
+    const sections = [];
+    for (const a of ARTISTS) {
+      const tracks = kind ? a.tracks.filter((track) => track.kind === kind) : a.tracks;
+      if (tracks.length) sections.push({ title: a.name, tracks });
+    }
+    return {
+      title: label,
+      subtitle: kind === "yc" ? `${YC_TOTAL} 首 / ${sections.length} 位歌手`
+        : kind === "bz" ? `${BZ_TOTAL} 首 / ${sections.length} 位歌手`
+        : `${TOTAL} 首 / ${ARTISTS.length} 位歌手`,
+      description: "按歌手分组；每位歌手的曲目可直接播放。",
+      sections,
+    };
+  }
+
+  function artistsPage() {
+    return {
+      title: "歌手目录",
+      subtitle: `${ARTISTS.length} 位歌手 · ${TOTAL} 首可播放`,
+      description: "点击歌手进入其原创与伴奏分组。",
+      sections: [{ title: "全部歌手", links: ARTISTS.map(artistLink) }],
+    };
+  }
+
+  function fallbackPage(raw) {
+    return {
+      title: "曲库导航",
+      subtitle: "这个入口暂时没有对应页面",
+      description: `没有找到「${clean(raw) || "首页"}」，已返回曲库入口。`,
+      sections: [{ title: "浏览", links: quickLinks() }],
+    };
+  }
+
+  function artistBrowse(a) {
+    const sections = [];
+    if (a.yc) sections.push({ title: "原创", tracks: a.tracks.filter((track) => track.kind === "yc") });
+    if (a.bz) sections.push({ title: "伴奏", tracks: a.tracks.filter((track) => track.kind === "bz") });
+    return {
+      title: a.name,
+      subtitle: `UID ${a.uid} · ${a.tracks.length} 首可播放`,
+      imageUrl: a.imageUrl,
+      description: `原创 ${a.yc} 首 · 伴奏 ${a.bz} 首。`,
+      sections,
+    };
+  }
+
+  async function browse({ page } = {}) {
+    const raw = String(page || "").trim();
+    if (!raw || raw === "home") return home();
+    if (raw === "library" || raw === "library:all") return collection("");
+    if (raw === "library:yc") return collection("yc");
+    if (raw === "library:bz") return collection("bz");
+    if (raw === "artists" || /^artists:\d+$/.test(raw)) return artistsPage();
+
+    const artist = raw.match(/^artist:(\d+)$/);
+    if (artist) {
+      const found = artistOf(artist[1]);
+      return found ? artistBrowse(found) : fallbackPage(raw);
+    }
+
+    // 旧版侧栏或缓存里的分类/榜单/最新入口：统一落到曲库，不再抛 No such page。
+    if (raw === "categories" || raw === "ranks" || raw === "latest" ||
+        /^cat:/.test(raw) || /^rank:/.test(raw) || /^latest:/.test(raw)) {
+      return collection("");
+    }
+
+    return fallbackPage(raw);
+  }
+
+  async function artist({ id } = {}) {
+    const a = artistOf(id);
+    if (!a) throw fail("unavailable", t("Artist not found"));
+    return { artist: artistInfo(a), tracks: a.tracks };
+  }
+
+  async function album({ id } = {}) {
+    const key = String(id || "");
+    if (key === "mvbox") {
+      return {
+        album: { id: "mvbox", name: "MvBox可播放曲库", description: t("MVBOX Space catalog") },
+        tracks: ALL_TRACKS.slice(0, PAGE_SIZE),
+      };
+    }
+    const artist = artistOf(key);
+    if (artist) return { album: albumOf(artist), tracks: artist.tracks };
+    const track = findTrack(key);
+    if (!track) throw fail("unavailable", t("Track not found"));
+    return { album: track.album, tracks: [track] };
+  }
+
+  function searchArtists(term) {
+    return ARTISTS.filter((a) => a.name.toLowerCase().includes(term)).map((a) => artistInfo(a));
+  }
+
+  async function search({ query, kind = "tracks", offset = 0 } = {}) {
+    const term = clean(query).toLowerCase();
+    if (!term) {
+      return kind === "artists" ? { artists: [], more: false } : { tracks: [], more: false };
+    }
+    if (kind === "artists") {
+      const found = searchArtists(term);
+      return { artists: found.slice(offset, offset + PAGE_SIZE), more: found.length > offset + PAGE_SIZE };
+    }
+    if (kind === "albums") {
+      const found = ARTISTS.filter((a) => a.name.toLowerCase().includes(term)).map((a) => albumOf(a));
+      return { albums: found.slice(offset, offset + PAGE_SIZE), more: found.length > offset + PAGE_SIZE };
+    }
+    if (kind !== "tracks" && kind !== "track") return { tracks: [], more: false };
+    const found = ALL_TRACKS.filter((track) => {
+      const hay = `${track.name} ${track.artists.map((a) => a.name).join(" ")}`.toLowerCase();
+      return hay.includes(term);
+    });
+    return {
+      tracks: found.slice(offset, offset + PAGE_SIZE),
+      more: found.length > offset + PAGE_SIZE,
+    };
+  }
+
+  async function suggest({ query } = {}) {
+    const term = clean(query).toLowerCase();
+    if (!term) return [];
+    const names = [];
+    for (const track of ALL_TRACKS) {
+      if (track.name.toLowerCase().includes(term) && !names.includes(track.name)) names.push(track.name);
+      if (names.length >= 8) break;
+    }
+    for (const a of ARTISTS) {
+      if (a.name.toLowerCase().includes(term) && !names.includes(a.name)) names.push(a.name);
+      if (names.length >= 8) break;
+    }
+    return names.slice(0, 8);
+  }
+
+  function stream({ id } = {}) {
+    const track = findTrack(id);
+    if (!track || !track._streamUrl) throw fail("unavailable", t("Track not found"));
+    // 所有条目在写入曲库前都通过了 Range 请求；这里直接交给播放器，不再二次请求。
+    return { url: track._streamUrl, type: "mp3" };
+  }
+
+  function like({ id, on } = {}) {
+    const key = String(id);
+    const ids = new Set(stored("liked", []));
+    const data = stored("likedTracks", {});
+    if (on) {
+      ids.add(key);
+      const track = findTrack(key);
+      if (track) data[key] = track;
+    } else {
+      ids.delete(key);
+      delete data[key];
+    }
+    keep("liked", [...ids]);
+    keep("likedTracks", data);
+  }
+
+  function isLiked({ ids } = {}) {
+    const liked = new Set(stored("liked", []));
+    const out = {};
+    for (const id of ids || []) out[String(id)] = liked.has(String(id));
+    return out;
+  }
+
+  function liked({ offset = 0 } = {}) {
+    const ids = stored("liked", []).slice().reverse();
+    const data = stored("likedTracks", {});
+    const tracks = ids.map((id) => data[id] || findTrack(id)).filter(Boolean).slice(offset, offset + PAGE_SIZE);
+    return { tracks, more: ids.length > offset + PAGE_SIZE };
+  }
+
+  function played({ id } = {}) {
+    const key = String(id);
+    const history = stored("history", []).filter((item) => item !== key);
+    history.push(key);
+    const track = findTrack(key);
+    if (track) {
+      const data = stored("historyTracks", {});
+      data[key] = track;
+      for (const old of Object.keys(data)) if (!history.slice(-40).includes(old)) delete data[old];
+      keep("historyTracks", data);
+    }
+    keep("history", history.slice(-40));
+  }
+
+  function recent() {
+    const ids = stored("history", []).slice().reverse();
+    const data = stored("historyTracks", {});
+    return ids.map((id) => data[id] || findTrack(id)).filter(Boolean).slice(0, PAGE_SIZE);
+  }
+
+  // ---------------------------------------------------------------------------
+  // 登录：保留 1.3.5 的 Cookie / 官网账号密码 / SSO 网页三种方式。
+  // 曲库本身公开可播；登录只用于账号页和未来的收藏同步。
+
+  async function fetchText(url, options = {}) {
+    let response;
+    try {
+      response = await fetch(url, {
+        headers: {
+          "user-agent": UA,
+          referer: options.referer || "https://www.mvbox.cn/",
+          "accept-language": "zh-CN,zh;q=0.9,en;q=0.6",
+          accept: "text/html,application/xml,application/json,*/*",
+          ...(options.headers || {}),
+        },
+      });
+    } catch (error) {
+      throw fail("unavailable", (error && error.message) || "network error");
+    }
+    if (!response.ok) throw fail("unavailable", `MvBox 返回了 ${response.status}`);
+    return response.text();
+  }
+
+  function xmlAttrs(xml) {
+    const out = {};
+    const re = /([a-zA-Z0-9_:-]+)="([^"]*)"/g;
+    let m;
+    while ((m = re.exec(String(xml || "")))) out[m[1]] = m[2];
+    return out;
+  }
+
+  function textValue(value) {
+    const text = clean(value);
+    return text && text !== "null" ? text : "";
+  }
+
+  function accountFrom(data, fallback = {}) {
+    const id = textValue(data.loginid || data.userid || data.tokenid) || textValue(fallback.loginid || fallback.userid) || "mvbox-user";
+    const name = textValue(data.nickname || data.username) || textValue(fallback.nickname || fallback.username) || id;
+    const imageUrl = textValue(data.headimg || data.avatar || data.image) || textValue(fallback.headimg || fallback.avatar || fallback.image);
+    return { id, name, imageUrl, page: "account" };
+  }
+
+  function normalizeCookie(raw) {
+    const value = String(raw || "")
+      .trim()
+      .replace(/^cookie\s*:\s*/i, "")
+      .replace(/\r?\n/g, "; ");
+    if (!value || !value.includes("=")) throw fail("signIn", t("Cookie format is invalid"));
+    return value
+      .split(";")
+      .map((part) => part.trim())
+      .filter((part) => part.includes("="))
+      .join("; ");
+  }
+
+  async function readUser(cookie, fallback = {}, strict = false) {
+    if (!cookie) throw fail("signIn", t("Not signed in"));
+    let last = {};
+
+    const endpoints = [
+      {
+        url: "https://www.mvbox.cn/xmldata/getUser.jsp",
+        referer: "https://www.mvbox.cn/",
+        valid: (data) => data.rcode === "1" && (textValue(data.userid) || textValue(data.nickname)),
+      },
+      {
+        url: "https://sso.mvbox.cn/client/clientreaduser",
+        referer: "https://sso.mvbox.cn/",
+        valid: (data) => textValue(data.loginid) || textValue(data.userid) || textValue(data.tokenid),
+      },
+    ];
+
+    for (const endpoint of endpoints) {
+      try {
+        const xml = await fetchText(endpoint.url, { headers: { cookie }, referer: endpoint.referer });
+        const data = xmlAttrs(xml);
+        last = data;
+        if (endpoint.valid(data)) return accountFrom(data, fallback);
+      } catch (_) {
+        // 换下一个接口。
+      }
+    }
+
+    if (strict) throw fail("signIn", t("Cookie is invalid or expired"));
+    if (fallback.loginid || fallback.userid) return accountFrom(last, fallback);
+    throw fail("signIn", t("Login expired"));
+  }
+
+  async function adoptCookie(raw) {
+    const cookie = normalizeCookie(raw);
+    try {
+      const account = await readUser(cookie, {}, true);
+      keep("authCookie", cookie);
+      keep("account", account);
+      return account;
+    } catch (error) {
+      keep("authCookie", "");
+      keep("account", null);
+      throw error;
+    }
+  }
+
+  async function signInWithPassword(loginid, passwd) {
+    const escapeValue = typeof escape === "function" ? escape(passwd) : encodeURIComponent(passwd);
+    const url = `https://sso.mvbox.cn/LoginServlet?mem_pass=on&username=${encodeURIComponent(loginid)}&loginpass=${escapeValue}&s=${Date.now()}`;
+    let response;
+    try {
+      response = await fetch(url, { headers: { referer: "https://www.mvbox.cn/", "user-agent": UA } });
+    } catch (error) {
+      throw fail("signIn", (error && error.message) || t("Sign-in failed"));
+    }
+    const text = await response.text();
+    if (!/PSP_ik\(0\)/.test(text)) throw fail("signIn", t("Wrong username or password"));
+
+    const setCookie = response.headers.get("set-cookie") || "";
+    const cookie = setCookie
+      .split(/,(?=\s*[A-Za-z0-9_.-]+=)/)
+      .map((part) => part.split(";")[0].trim())
+      .filter(Boolean)
+      .join("; ");
+    if (!cookie) throw fail("signIn", t("Sign-in failed"));
+
+    keep("authCookie", cookie);
+    const account = await readUser(cookie, { loginid });
+    keep("account", account);
+    return account;
+  }
+
+  async function signIn() {
+    const rawCookie = host.setting("cookie");
+    if (clean(rawCookie)) return adoptCookie(rawCookie);
+
+    const loginid = clean(host.setting("username"));
+    const passwd = host.setting("password") || "";
+    if (loginid && passwd) return signInWithPassword(loginid, passwd);
+
+    if (typeof host.webSignIn !== "function") throw fail("signIn", t("Set username and password in settings"));
+    try {
+      const { cookie } = await host.webSignIn({
+        url: "https://sso.mvbox.cn/",
+        cookiesOf: "https://sso.mvbox.cn/client/clientreaduser",
+        until: ["loginid"],
+        userAgent: UA,
+      });
+      if (!cookie) throw fail("signIn", t("Not signed in"));
+      keep("authCookie", cookie);
+      const account = await readUser(cookie);
+      keep("account", account);
+      return account;
+    } catch (error) {
+      if (error && error.code) throw error;
+      throw fail("signIn", (error && error.message) || t("Sign-in failed"));
+    }
+  }
+
+  async function setSetting({ key, value } = {}) {
+    if (key !== "cookie") return;
+    if (!clean(value)) {
+      signOut();
+      return;
+    }
+    await adoptCookie(value);
+  }
+
+  function signOut() {
+    keep("authCookie", "");
+    keep("account", null);
+  }
+
+  async function account() {
+    const saved = stored("account", null);
+    if (saved) return saved;
+    const cookie = stored("authCookie", "");
+    if (!cookie) return null;
+    try {
+      const user = await readUser(cookie);
+      keep("account", user);
+      return user;
+    } catch (_) {
+      keep("authCookie", "");
+      keep("account", null);
+      return null;
+    }
+  }
+
+  return {
+  home: home,
+  browse: browse,
+  album: album,
+  artist: artist,
+  playlist: null,
+  playlists: null,
+  charts: null,
+  song: null,
+  search: search,
+  suggest: suggest,
+  lyrics: null,
+  stream: stream,
+  like: like,
+  isLiked: isLiked,
+  liked: liked,
+  played: played,
+  recent: recent,
+  savedAlbums: null,
+  saveAlbum: null,
+  stations: null,
+  stationNext: null,
+  setSetting: setSetting,
+  };
+})();
 /* ===== DJ024电音（dj024-music）===== */
 const SRC_dj024_music = (function () {
   const host = subHost("dj024-music");
@@ -19850,6 +20420,1626 @@ const SRC_36dj_music = (function () {
   browse: browse,
   album: album,
   artist: artist,
+  playlist: null,
+  playlists: null,
+  charts: null,
+  song: null,
+  search: search,
+  suggest: suggest,
+  lyrics: lyrics,
+  stream: stream,
+  like: like,
+  isLiked: isLiked,
+  liked: liked,
+  played: played,
+  recent: recent,
+  savedAlbums: null,
+  saveAlbum: null,
+  stations: null,
+  stationNext: null,
+  setSetting: null,
+  };
+})();
+/* ===== 清风DJ音乐网（vvdj-music）===== */
+const SRC_vvdj_music = (function () {
+  const host = subHost("vvdj-music");
+  // 显示名：清风DJ音乐网（vvdj-music）
+  // MyGo Music plugin — 清风DJ音乐网 (www.vvdj.com)
+  //
+  // 站点是 PHP + 静态化 HTML，列表和播放页都能直接 fetch：
+  //
+  //   GET /                              首页推荐（div.rec-item）
+  //   GET /sort/c1/                      串烧舞曲；分页 /sort/c1/2-0-0-0-1.html
+  //   GET /sort/c2/ /sort/c3/ /sort/c4/  慢歌连版 / 华语Remix / 外语Remix
+  //   GET /so/<kw>.html?page=<n>         搜索，40 条一页
+  //   GET /hot/<slug>/                   热门主题；分页 /hot/<slug>/s0-<n>.html
+  //   GET /top/mixes                     Top 100 榜单
+  //   GET /radio/ /radio/<id>.html       DJ 歌单（40 首）
+  //   GET /djshow/<id>.html              制作人主页
+  //   GET /play/<id>.html                播放页，audio#vvdj-audio
+  //
+  // 音频是 media.vvdj.com 上带 sign/t 的 m4a，地址会过期，所以 stream()
+  // 每次重新抓播放页，不能把 URL 长期缓存。实测 Range 回 206，可拖动。
+
+  const BASE = "https://www.vvdj.com";
+  const UA =
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+  const HEAD = {
+    "user-agent": UA,
+    "accept-language": "zh-CN,zh;q=0.9,en;q=0.5",
+    accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+  };
+
+  const PAGE_SIZE = 20;
+  const t = (text) => host.t(text);
+
+  function fail(code, message) {
+    const error = new Error(message || code);
+    error.code = code;
+    return error;
+  }
+
+  async function request(path, options = {}) {
+    const url = path.indexOf("http") === 0 ? path : BASE + path;
+    const headers = Object.assign({}, HEAD, options.headers || {});
+    const init = { method: options.method || "GET", headers: headers };
+    const ms = options.timeout || 18000;
+    const controller = typeof AbortController === "function" ? new AbortController() : null;
+    if (controller) init.signal = controller.signal;
+    const timer = setTimeout(() => {
+      if (controller) controller.abort();
+    }, ms);
+    try {
+      const res = await fetch(url, init);
+      if (res.status === 404) throw fail("not-found", t("站点没有这个页面"));
+      if (res.status === 403) throw fail("blocked", t("站点拒绝了请求，请稍后再试"));
+      if (res.status >= 500) throw fail("unavailable", t("站点暂时不可用（HTTP " + res.status + "）"));
+      if (!res.ok) throw fail("unavailable", t("站点返回异常（HTTP " + res.status + "）"));
+      return res;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  const pageCache = new Map();
+
+  async function html(path, options = {}) {
+    const url = path.indexOf("http") === 0 ? path : BASE + path;
+    const cached = pageCache.get(url);
+    if (cached && Date.now() - cached.at < 60 * 1000) return cached.html;
+    const res = await request(url, options);
+    const text = await res.text();
+    pageCache.set(url, { at: Date.now(), html: text });
+    return text;
+  }
+
+  /* ------------------------------------------------------------------- parsing */
+
+  const ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
+
+  function decode(value) {
+    return String(value == null ? "" : value).replace(/&(#x?[0-9a-f]+|amp|lt|gt|quot|apos|nbsp);/gi, (whole, name) => {
+      const key = String(name).toLowerCase();
+      if (key[0] === "#") {
+        const code = key[1] === "x" ? parseInt(key.slice(2), 16) : Number(key.slice(1));
+        return Number.isFinite(code) ? String.fromCharCode(code) : whole;
+      }
+      return ENTITIES[key] || whole;
+    });
+  }
+
+  function textOf(value) {
+    return decode(String(value || "").replace(/<[^>]*>/g, " ")).replace(/\s+/g, " ").trim();
+  }
+
+  function imageUrl(value) {
+    const raw = decode(value || "").trim();
+    if (!raw) return undefined;
+    if (raw.indexOf("//") === 0) return "https:" + raw;
+    if (raw.indexOf("http") === 0) return raw;
+    if (raw.indexOf("/") === 0) return BASE + raw;
+    return raw;
+  }
+
+  function parseDuration(text) {
+    const source = String(text || "");
+    let match = /TIME\s*(\d{1,2}):(\d{2}):(\d{2})/i.exec(source);
+    if (match) {
+      return (Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3])) * 1000;
+    }
+    match = /TIME\s*(\d{1,3}):(\d{2})/i.exec(source);
+    if (match) return (Number(match[1]) * 60 + Number(match[2])) * 1000;
+    match = /(\d{1,3})\s*分\s*(\d{1,2})\s*秒/.exec(source);
+    if (match) return (Number(match[1]) * 60 + Number(match[2])) * 1000;
+    return undefined;
+  }
+
+  function parseSize(text) {
+    const match = /SIZE\s*([\d.]+)\s*(KB|MB|GB)/i.exec(String(text || ""));
+    if (!match) return undefined;
+    const value = Number(match[1]);
+    const unit = match[2].toUpperCase();
+    if (!Number.isFinite(value)) return undefined;
+    return Math.round(value * (unit === "GB" ? 1073741824 : unit === "MB" ? 1048576 : 1024));
+  }
+
+  function artistsOf(name) {
+    const clean = String(name || "").replace(/^\s*【[^】]*】\s*/, "").trim();
+    const match = /^(.{1,28}?)\s*[-–—]\s*(.+)$/.exec(clean);
+    if (!match) return [];
+    const singer = match[1].trim();
+    if (!singer) return [];
+    return [{ name: singer }];
+  }
+
+  function trackOf(id, name, extra = {}) {
+    return Object.assign(
+      {
+        id: String(id),
+        name: name,
+        artists: artistsOf(name),
+      },
+      extra
+    );
+  }
+
+  /* List rows look like:
+     <li data-mid="232529">
+       ... <a class="cover-ph"><img src="//img.vvdj.com/..."></a>
+       <a class="m-name" title="灵山Dj十三-...">...</a>
+       <p class="m-meta">TIME 57:37　SIZE 132.1MB　320 KBPS</p>
+       ...
+       <span class="m-date music-date">2026/11/26</span>
+     </li>
+  */
+  function parseList(source) {
+    const rows = [];
+    const seen = new Set();
+    const re = /<li[^>]*\bdata-mid=["'](\d+)["'][^>]*>([\s\S]*?)<\/li>/g;
+    let match;
+    while ((match = re.exec(String(source || "")))) {
+      const id = match[1];
+      if (seen.has(id)) continue;
+      const chunk = match[2];
+      const name =
+        decode((/<a[^>]+class=["'][^"']*\bm-name\b[^"']*["'][^>]*title=["']([^"']*)["']/i.exec(chunk) || [])[1] || "") ||
+        textOf((/<a[^>]+class=["'][^"']*\bm-name\b[^"']*["'][^>]*>([\s\S]*?)<\/a>/i.exec(chunk) || [])[1] || "");
+      if (!name) continue;
+      const cover = imageUrl((/<img[^>]+src=["']([^"']+)["']/i.exec(chunk) || [])[1]);
+      const meta = textOf((/<p[^>]+class=["'][^"']*\bm-meta\b[^"']*["'][^>]*>([\s\S]*?)<\/p>/i.exec(chunk) || [])[1] || "");
+      let category = "";
+      const beforeTime = meta.split(/\s*TIME\s*/i)[0] || "";
+      const no = /NO\.\d+\s*([^\s　]+)/i.exec(beforeTime);
+      if (no) category = no[1].trim();
+      const date = textOf((/<span[^>]+class=["'][^"']*\bm-date\b[^"']*["'][^>]*>([\s\S]*?)<\/span>/i.exec(chunk) || [])[1] || "");
+      const extra = {
+        imageUrl: cover,
+        duration: parseDuration(meta),
+        album: category ? { name: category } : undefined,
+      };
+      if (date) extra.description = date;
+      rows.push(trackOf(id, name, extra));
+      seen.add(id);
+    }
+    return rows;
+  }
+
+  /* Home recommendation cards:
+     <div class="rec-item" data-mid="232529">
+       <a class="rec-name" title="...">...</a>
+       <img src="//img.vvdj.com/...">
+       <span class="rec-tag">串烧舞曲</span>
+     </div>
+  */
+  function parseRecommended(source) {
+    const chunks = String(source || "").split(/<div[^>]+class=["'][^"']*\brec-item\b/i).slice(1);
+    const tracks = [];
+    const seen = new Set();
+    for (const chunk of chunks) {
+      const head = chunk.slice(0, 2200);
+      const id = (/\bdata-mid=["'](\d+)["']/i.exec(head) || [])[1];
+      if (!id || seen.has(id)) continue;
+      const name =
+        decode((/class=["'][^"']*\brec-name\b[^"']*["'][^>]*title=["']([^"']*)["']/i.exec(head) || [])[1] || "") ||
+        textOf((/class=["'][^"']*\brec-name\b[^"']*["'][^>]*>([\s\S]*?)<\/a>/i.exec(head) || [])[1] || "");
+      if (!name) continue;
+      const cover = imageUrl((/<img[^>]+src=["']([^"']+)["']/i.exec(head) || [])[1]);
+      const category = textOf((/class=["'][^"']*\brec-tag\b[^"']*["'][^>]*>([\s\S]*?)<\/span>/i.exec(head) || [])[1] || "");
+      tracks.push(
+        trackOf(id, name, {
+          imageUrl: cover,
+          album: category ? { name: category } : undefined,
+        })
+      );
+      seen.add(id);
+    }
+    return tracks;
+  }
+
+  function parseRadioCards(source) {
+    const chunks = String(source || "").split(/<div[^>]+class=["'][^"']*\bgd-item\b/i).slice(1);
+    const albums = [];
+    const seen = new Set();
+    for (const chunk of chunks) {
+      const id = (/\/radio\/(\d+)\.html/i.exec(chunk) || [])[1];
+      if (!id || seen.has(id)) continue;
+      const name =
+        decode((/title=["']([^"']+)["']/i.exec(chunk) || [])[1] || "") ||
+        textOf((/<a[^>]+class=["'][^"']*truncate[^"']*["'][^>]*>([\s\S]*?)<\/a>/i.exec(chunk) || [])[1] || "");
+      if (!name) continue;
+      const cover = imageUrl((/<img[^>]+src=["']([^"']+)["']/i.exec(chunk) || [])[1]);
+      albums.push({ id, name, imageUrl: cover });
+      seen.add(id);
+    }
+    return albums;
+  }
+
+  function parseHotCards(source) {
+    const chunks = String(source || "").split(/<div[^>]+class=["'][^"']*\bgd-item\b/i).slice(1);
+    const items = [];
+    const seen = new Set();
+    for (const chunk of chunks) {
+      const slug = (/\/hot\/([a-z0-9]+)\//i.exec(chunk) || [])[1];
+      if (!slug || seen.has(slug)) continue;
+      const name = decode((/title=["']([^"']+)["']/i.exec(chunk) || [])[1] || "");
+      const cover = imageUrl((/<img[^>]+src=["']([^"']+)["']/i.exec(chunk) || [])[1]);
+      items.push({ id: slug, name: name || slug, imageUrl: cover });
+      seen.add(slug);
+    }
+    return items;
+  }
+
+  function parsePlay(source) {
+    const page = String(source || "");
+    const name =
+      textOf((/<h1[^>]*>([\s\S]*?)<\/h1>/i.exec(page) || [])[1] || "") ||
+      textOf((/<title>([\s\S]*?)<\/title>/i.exec(page) || [])[1] || "").split(" - ")[0];
+    const audio = decode(
+      (
+        /<audio[^>]+id=["']vvdj-audio["'][^>]*src=["']([^"']+)["']/i.exec(page) ||
+        /<audio[^>]+src=["']([^"']+)["'][^>]*id=["']vvdj-audio["']/i.exec(page) ||
+        []
+      )[1] || ""
+    );
+    const cover = imageUrl(
+      (/<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']/i.exec(page) ||
+        /<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:image["']/i.exec(page) ||
+        [])[1]
+    );
+    const body = textOf(page);
+    const sizeText = (/大小[:：]\s*([\d.]+\s*(?:MB|GB|KB))/i.exec(body) || [])[1];
+    const category = (/分类[:：]\s*([^\s]+)/.exec(body) || [])[1];
+    return { name, audio, cover, sizeText, category };
+  }
+
+  /* ------------------------------------------------------------------ browsing */
+
+  const SORTS = {
+    c1: t("串烧舞曲"),
+    c2: t("慢歌连版"),
+    c3: t("华语Remix"),
+    c4: t("外语Remix"),
+  };
+
+  const HOT = ["串烧", "慢摇", "车载", "抖音", "Electro", "House", "Remix", "粤语"];
+
+  function sortPath(sort, pageNo) {
+    const page = Math.max(1, Number(pageNo) || 1);
+    return page > 1 ? "/sort/" + sort + "/" + page + "-0-0-0-1.html" : "/sort/" + sort + "/";
+  }
+
+  async function home() {
+    const sections = [];
+    const front = await html("/");
+    const recommended = parseRecommended(front).slice(0, 20);
+    if (recommended.length) {
+      remember(recommended);
+      sections.push({ title: t("推荐舞曲"), tracks: recommended, morePage: "sort/c1/2" });
+    }
+
+    const wanted = [
+      ["sort/c3", t("最新华语")],
+      ["sort/c2", t("最新慢歌")],
+      ["sort/c4", t("最新外语")],
+    ];
+    const results = await Promise.allSettled(wanted.map((item) => html(sortPath(item[0].split("/")[1], 1))));
+    results.forEach((result, index) => {
+      if (result.status !== "fulfilled") return;
+      const tracks = parseList(result.value).slice(0, 16);
+      if (!tracks.length) return;
+      remember(tracks);
+      sections.push({ title: wanted[index][1], tracks: tracks, morePage: wanted[index][0] + "/2" });
+    });
+
+    try {
+      const radioPage = await html("/radio/");
+      const albums = parseRadioCards(radioPage).slice(0, 10);
+      if (albums.length) sections.push({ title: t("DJ歌单"), albums: albums, morePage: "radio" });
+    } catch (error) {
+      /* 歌单是附加板块，失败不影响首页 */
+    }
+
+    sections.push({
+      title: t("分类与榜单"),
+      links: [
+        { title: t("串烧舞曲"), page: "sort/c1" },
+        { title: t("慢歌连版"), page: "sort/c2" },
+        { title: t("华语Remix"), page: "sort/c3" },
+        { title: t("外语Remix"), page: "sort/c4" },
+        { title: t("热门榜单"), page: "top/mixes" },
+        { title: t("热门主题"), page: "hot" },
+        { title: t("DJ歌单"), page: "radio" },
+        { title: t("制作人"), page: "artists" },
+      ],
+    });
+
+    return {
+      title: t("清风DJ音乐网"),
+      subtitle: t("好音质更动人 · DJ舞曲、串烧与车载"),
+      sections: sections,
+    };
+  }
+
+  async function browse({ page }) {
+    const path = String(page || "").trim();
+    const parts = path.split("/").filter(Boolean);
+    const head = parts[0] || "";
+    const pageNo = Number(parts[parts.length - 1]) || 1;
+
+    if (head === "" || head === "latest") {
+      const data = await html(sortPath("c3", pageNo));
+      const tracks = parseList(data);
+      remember(tracks);
+      return {
+        title: t("最新舞曲"),
+        sections: [{ title: t("最新舞曲"), tracks: tracks, morePage: "latest/" + (pageNo + 1) }],
+      };
+    }
+
+    if (head === "sort" && SORTS[parts[1]]) {
+      const sort = parts[1];
+      const data = await html(sortPath(sort, pageNo));
+      const tracks = parseList(data);
+      remember(tracks);
+      const title = SORTS[sort];
+      return {
+        title: title,
+        description: t("第 {page} 页").replace("{page}", String(pageNo)),
+        sections: [
+          {
+            title: title,
+            tracks: tracks,
+            morePage: hasNext(data, pageNo) ? "sort/" + sort + "/" + (pageNo + 1) : undefined,
+          },
+        ],
+      };
+    }
+
+    if (head === "top") {
+      const slug = parts[1] || "mixes";
+      const data = await html("/top/" + slug);
+      const tracks = parseList(data);
+      remember(tracks);
+      const title = textOf((/<h1[^>]*>([\s\S]*?)<\/h1>/i.exec(data) || [])[1] || "") || t("热门榜单");
+      return { title: title, sections: [{ title: title, tracks: tracks }] };
+    }
+
+    if (head === "hot") {
+      if (parts.length === 1) {
+        const data = await html("/hot/");
+        const topics = parseHotCards(data);
+        return {
+          title: t("热门主题"),
+          sections: [{ title: t("热门主题"), links: topics.map((item) => ({ title: item.name, page: "hot/" + item.id })) }],
+        };
+      }
+      const slug = parts[1];
+      const topicPage = Number(parts[2]) || 1;
+      const url =
+        topicPage > 1 ? "/hot/" + slug + "/s0-" + topicPage + ".html" : "/hot/" + slug + "/";
+      const data = await html(url);
+      const tracks = parseList(data);
+      remember(tracks);
+      const title =
+        textOf((/<h1[^>]*>([\s\S]*?)<\/h1>/i.exec(data) || [])[1] || "")
+          .replace(/\s*\+\s*关注.*$/, "")
+          .trim() || t("热门主题");
+      return {
+        title: title,
+        sections: [
+          { title: title, tracks: tracks, morePage: hasNext(data, topicPage) ? "hot/" + slug + "/" + (topicPage + 1) : undefined },
+        ],
+      };
+    }
+
+    if (head === "radio") {
+      if (parts.length === 1) {
+        const data = await html("/radio/");
+        const albums = parseRadioCards(data);
+        return { title: t("DJ歌单"), sections: [{ title: t("DJ歌单"), albums: albums }] };
+      }
+      const sheet = await album({ id: parts[1], page: pageNo });
+      return {
+        title: sheet.album.name,
+        imageUrl: sheet.album.imageUrl,
+        sections: [{ title: t("歌单曲目"), tracks: sheet.tracks }],
+      };
+    }
+
+    if (head === "artists") {
+      const data = await html("/djshow/");
+      const artists = parseArtists(data);
+      return { title: t("制作人"), sections: [{ title: t("制作人"), artists: artists }] };
+    }
+
+    if (head === "artist") {
+      const info = await artist({ id: parts[1], page: pageNo });
+      return {
+        title: info.artist.name,
+        sections: [{ title: t("制作人作品"), tracks: info.tracks }],
+      };
+    }
+
+    if (head === "play") {
+      const data = await html("/play/" + encodeURIComponent(parts[1]) + ".html");
+      const info = parsePlay(data);
+      const track = trackOf(parts[1], info.name || t("舞曲"), {
+        imageUrl: info.cover,
+        album: info.category ? { name: info.category } : undefined,
+      });
+      remember([track]);
+      return { title: track.name, sections: [{ title: t("舞曲"), tracks: [track] }] };
+    }
+
+    if (head === "search") {
+      const keyword = decodeURIComponent(parts.slice(1).join("/"));
+      const result = await search({ query: keyword, offset: 0 });
+      return { title: keyword, sections: [{ title: t("搜索结果"), tracks: result.tracks }] };
+    }
+
+    throw fail("not-found", t("没有这个页面"));
+  }
+
+  function hasNext(source, pageNo) {
+    const next = Number(pageNo || 1) + 1;
+    return new RegExp("(?:page=" + next + "\\b|/s0-" + next + "\\.html\\b|/" + next + "-0-0-0-1\\.html\\b)", "i").test(
+      String(source || "")
+    );
+  }
+
+  /* ------------------------------------------------------------------- search */
+
+  async function search({ query, offset, kind }) {
+    const keyword = String(query || "").trim();
+    if (!keyword) throw fail("invalid", t("请输入搜索内容"));
+    if (kind && kind !== "tracks") return { albums: [], more: false };
+
+    const start = Math.max(0, Number(offset) || 0);
+    const pageNo = Math.floor(start / PAGE_SIZE) + 1;
+    const skip = start % PAGE_SIZE;
+    const url = "/so/" + encodeURIComponent(keyword) + ".html" + (pageNo > 1 ? "?page=" + pageNo : "");
+    const data = await html(url);
+    const all = parseList(data);
+    const tracks = all.slice(skip, skip + PAGE_SIZE);
+    remember(tracks);
+    return { tracks: tracks, more: tracks.length > 0 && (all.length >= PAGE_SIZE || hasNext(data, pageNo)) };
+  }
+
+  function suggest({ query }) {
+    const word = String(query || "").trim();
+    if (!word) return HOT.slice(0, 6);
+    const hits = HOT.filter((item) => item.indexOf(word) >= 0 || word.indexOf(item) >= 0);
+    return (hits.length ? hits : HOT).slice(0, 6);
+  }
+
+  /* -------------------------------------------------------------- album/artist */
+
+  function parseArtists(source) {
+    const chunks = String(source || "").split(/<div[^>]+class=["'][^"']*\babrow\b/i).slice(1);
+    const artists = [];
+    const seen = new Set();
+    for (const chunk of chunks) {
+      const id = (/\/djshow\/(\d+)\.html/i.exec(chunk) || [])[1];
+      if (!id || seen.has(id)) continue;
+      const name = decode((/\/djshow\/\d+\.html[^>]*title=["']([^"']+)["']/i.exec(chunk) || [])[1] || "");
+      const avatar = imageUrl((/<img[^>]+src=["']([^"']+)["']/i.exec(chunk) || [])[1]);
+      if (name) {
+        artists.push({ id, name, imageUrl: avatar });
+        seen.add(id);
+      }
+    }
+    return artists;
+  }
+
+  async function album({ id, page }) {
+    const pageNo = Number(page) || 1;
+    const data = await html("/radio/" + encodeURIComponent(String(id)) + ".html");
+    const name =
+      textOf((/<h1[^>]*>([\s\S]*?)<\/h1>/i.exec(data) || [])[1] || "") || t("DJ歌单");
+    const cover = imageUrl((/class=["'][^"']*\bpc-radio-cover\b[^"']*["'][^>]+src=["']([^"']+)["']/i.exec(data) || [])[1]);
+    const section = (/id=["']gd-list["'][^>]*>([\s\S]*?)<\/ul>/i.exec(data) || [])[1] || "";
+    const tracks = [];
+    const seen = new Set();
+    const re = /<li[^>]*\bdata-mid=["'](\d+)["'][^>]*>([\s\S]*?)<\/li>/gi;
+    let match;
+    while ((match = re.exec(section))) {
+      if (seen.has(match[1])) continue;
+      const chunk = match[2];
+      const title =
+        decode((/<a[^>]+title=["']([^"']*)["']/i.exec(chunk) || [])[1] || "") ||
+        textOf(chunk).replace(/^\d+\.\s*/, "");
+      if (!title) continue;
+      const link = (/<a[^>]+href=["']([^"']*musicid[^"']*)["']/i.exec(chunk) || [])[1];
+      tracks.push(trackOf(match[1], title, { urlHint: link }));
+      seen.add(match[1]);
+    }
+    remember(tracks);
+    return {
+      album: {
+        id: String(id),
+        name: name,
+        imageUrl: cover,
+        description: t("共 {count} 首").replace("{count}", String(tracks.length)),
+      },
+      tracks: tracks,
+      more: false,
+    };
+  }
+
+  async function artist({ id, page }) {
+    const pageNo = Number(page) || 1;
+    const data = await html("/djshow/" + encodeURIComponent(String(id)) + ".html");
+    const name = textOf((/<h1[^>]*>([\s\S]*?)<\/h1>/i.exec(data) || [])[1] || "") || t("制作人");
+    const tracks = parseList(data);
+    remember(tracks);
+    return { artist: { id: String(id), name: name }, tracks: tracks, more: hasNext(data, pageNo) };
+  }
+
+  /* ------------------------------------------------------------------- playing */
+
+  async function stream({ id }) {
+    const data = await html("/play/" + encodeURIComponent(String(id)) + ".html", { timeout: 20000 });
+    const info = parsePlay(data);
+    if (!info.audio) throw fail("unavailable", t("这首没有可播放的地址"));
+    const absolute = info.audio.indexOf("//") === 0 ? "https:" + info.audio : info.audio;
+    const ext = (/\.(m4a|mp3|flac|aac|ogg|wav)(?:[?#]|$)/i.exec(absolute) || [])[1] || "m4a";
+    return {
+      url: absolute,
+      type: ext.toLowerCase(),
+      size: parseSize("SIZE " + (info.sizeText || "")),
+      headers: { referer: BASE + "/play/" + String(id) + ".html", "user-agent": UA },
+    };
+  }
+
+  function lyrics() {
+    return { lrc: "" };
+  }
+
+  /* ------------------------------------------------------------- local library */
+
+  const index = host.storage.get("trackIndex") || {};
+
+  function remember(tracks) {
+    let changed = false;
+    for (const track of tracks || []) {
+      if (!track || !track.id) continue;
+      const entry = { id: track.id, name: track.name, artists: track.artists, imageUrl: track.imageUrl };
+      const old = index[track.id];
+      if (!old || old.name !== entry.name) {
+        index[track.id] = entry;
+        changed = true;
+      }
+    }
+    if (changed) host.storage.set("trackIndex", index);
+  }
+
+  function load(key, fallback) {
+    const value = host.storage.get(key);
+    return value == null ? fallback : value;
+  }
+
+  function trackById(id) {
+    if (index[id]) return index[id];
+    const liked = load("likedTracks", {});
+    return liked[id] || { id: id, name: t("舞曲") };
+  }
+
+  function played({ id }) {
+    if (!id) return;
+    const ids = load("recent", []).filter((item) => item !== id);
+    ids.unshift(id);
+    host.storage.set("recent", ids.slice(0, 20));
+  }
+
+  function recent() {
+    return load("recent", []).map(trackById).filter(Boolean).slice(0, 10);
+  }
+
+  function like({ id, on }) {
+    const ids = load("liked", []).filter((item) => item !== id);
+    if (on) ids.unshift(id);
+    host.storage.set("liked", ids);
+
+    const set = load("likedSet", {});
+    if (on) set[id] = true;
+    else delete set[id];
+    host.storage.set("likedSet", set);
+
+    const tracks = load("likedTracks", {});
+    if (on) tracks[id] = trackById(id);
+    else delete tracks[id];
+    host.storage.set("likedTracks", tracks);
+  }
+
+  function liked() {
+    const ids = load("liked", []);
+    return { tracks: ids.map(trackById), more: false };
+  }
+
+  function isLiked({ ids }) {
+    const set = load("likedSet", {});
+    const answer = {};
+    for (const id of ids || []) answer[id] = !!set[id];
+    return answer;
+  }
+
+  return {
+  home: home,
+  browse: browse,
+  album: album,
+  artist: artist,
+  playlist: null,
+  playlists: null,
+  charts: null,
+  song: null,
+  search: search,
+  suggest: suggest,
+  lyrics: lyrics,
+  stream: stream,
+  like: like,
+  isLiked: isLiked,
+  liked: liked,
+  played: played,
+  recent: recent,
+  savedAlbums: null,
+  saveAlbum: null,
+  stations: null,
+  stationNext: null,
+  setSetting: null,
+  };
+})();
+/* ===== 水晶DJ网（40dj-music）===== */
+const SRC_40dj_music = (function () {
+  const host = subHost("40dj-music");
+  // 显示名：水晶DJ网（40dj-music）
+  // MyGo Music plugin — 水晶DJ网 (www.40dj.com)
+  //
+  // 站点是 CSCMS 4.0，曲目页 /music/info-<id> 里带播放器配置，音频直链
+  // 藏在 JSON 的 "url" 字段（旧模板则直接给 <audio src>）。列表页与搜索页
+  // 都是服务端 HTML：
+  //
+  //   GET /sitemap.xml                  RSS 2.0，最近 100 首（标题 + /music/info-<id>）
+  //   GET /music/                       最近更新
+  //   GET /music/search?key=<kw>&page=N 搜索，20 条一页
+  //   GET /music/info-<id>              单曲，含编号/类型/格式/音质/大小/时长
+  //   GET /music/radio-<id>             DJ 歌单
+  //   GET /music/down/<id>.html         下载页，登录后才给正式下载
+  //
+  // 站点对云主机出口偶尔 503，插件按真实状态报错，不伪造地址。
+  // 分类页由 CSCMS 动态生成，路径不稳定；分类入口统一走站内搜索，
+  // 结果仍是站点真实的分类标签，避免写死会失效的列表地址。
+
+  const BASE = "https://www.40dj.com";
+  const UA =
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+  const HEAD = {
+    "user-agent": UA,
+    "accept-language": "zh-CN,zh;q=0.9,en;q=0.5",
+    accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+  };
+
+  const PAGE_SIZE = 20;
+  const t = (text) => host.t(text);
+
+  function fail(code, message) {
+    const error = new Error(message || code);
+    error.code = code;
+    return error;
+  }
+
+  async function request(path, options = {}) {
+    const url = path.indexOf("http") === 0 ? path : BASE + path;
+    const headers = Object.assign({}, HEAD, options.headers || {});
+    const init = { method: options.method || "GET", headers: headers };
+    const ms = options.timeout || 18000;
+    const controller = typeof AbortController === "function" ? new AbortController() : null;
+    if (controller) init.signal = controller.signal;
+    const timer = setTimeout(() => {
+      if (controller) controller.abort();
+    }, ms);
+    try {
+      const res = await fetch(url, init);
+      if (res.status === 404) throw fail("not-found", t("站点没有这个页面"));
+      if (res.status === 403) throw fail("blocked", t("站点拒绝了请求，请稍后再试"));
+      if (res.status >= 500) throw fail("unavailable", t("站点暂时不可用（HTTP " + res.status + "）"));
+      if (!res.ok) throw fail("unavailable", t("站点返回异常（HTTP " + res.status + "）"));
+      return res;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  const pageCache = new Map();
+
+  async function html(path, options = {}) {
+    const url = path.indexOf("http") === 0 ? path : BASE + path;
+    const cached = pageCache.get(url);
+    if (cached && Date.now() - cached.at < 60 * 1000) return cached.html;
+    const res = await request(url, options);
+    const text = await res.text();
+    pageCache.set(url, { at: Date.now(), html: text });
+    return text;
+  }
+
+  /* ------------------------------------------------------------------- parsing */
+
+  const ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
+
+  function decode(value) {
+    return String(value == null ? "" : value).replace(/&(#x?[0-9a-f]+|amp|lt|gt|quot|apos|nbsp);/gi, (whole, name) => {
+      const key = String(name).toLowerCase();
+      if (key[0] === "#") {
+        const code = key[1] === "x" ? parseInt(key.slice(2), 16) : Number(key.slice(1));
+        return Number.isFinite(code) ? String.fromCharCode(code) : whole;
+      }
+      return ENTITIES[key] || whole;
+    });
+  }
+
+  function textOf(value) {
+    return decode(String(value || "").replace(/<[^>]*>/g, " ")).replace(/\s+/g, " ").trim();
+  }
+
+  function imageUrl(value) {
+    const raw = decode(value || "").trim();
+    if (!raw) return undefined;
+    if (raw.indexOf("//") === 0) return "https:" + raw;
+    if (raw.indexOf("http") === 0) return raw;
+    if (raw.indexOf("/") === 0) return BASE + raw;
+    return raw;
+  }
+
+  function escapeRegExp(text) {
+    return String(text || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  }
+
+  function parseDuration(text) {
+    const source = String(text || "");
+    let match = /(?:TIME|时长|时间)\s*[:：]?\s*(\d{1,2}):(\d{2}):(\d{2})/i.exec(source);
+    if (match) {
+      return (Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3])) * 1000;
+    }
+    match = /(?:TIME|时长|时间)\s*[:：]?\s*(\d{1,3}):(\d{2})/i.exec(source);
+    if (match) return (Number(match[1]) * 60 + Number(match[2])) * 1000;
+    match = /(\d{1,3})\s*分\s*(\d{1,2})\s*秒/.exec(source);
+    if (match) return (Number(match[1]) * 60 + Number(match[2])) * 1000;
+    return undefined;
+  }
+
+  function parseSize(text) {
+    const match = /(?:SIZE|大小)\s*[:：]?\s*([\d.]+)\s*(KB|MB|GB)/i.exec(String(text || ""));
+    if (!match) return undefined;
+    const value = Number(match[1]);
+    const unit = match[2].toUpperCase();
+    if (!Number.isFinite(value)) return undefined;
+    return Math.round(value * (unit === "GB" ? 1073741824 : unit === "MB" ? 1048576 : 1024));
+  }
+
+  function artistsOf(name) {
+    const clean = String(name || "").replace(/^\s*【[^】]*】\s*/, "").trim();
+    const match = /^(.{1,28}?)\s*[-–—]\s*(.+)$/.exec(clean);
+    if (!match) return [];
+    return [{ name: match[1].trim() }];
+  }
+
+  function trackOf(id, name, extra = {}) {
+    return Object.assign(
+      {
+        id: String(id),
+        name: name,
+        artists: artistsOf(name),
+      },
+      extra
+    );
+  }
+
+  /* RSS sitemap:
+     <item><title>...</title><link>https://www.40dj.com/music/info-147205</link>
+     <pubDate>2026-11-27 15:05:24</pubDate></item> */
+  function parseRss(source) {
+    const items = [];
+    const re = /<item[^>]*>([\s\S]*?)<\/item>/gi;
+    let match;
+    while ((match = re.exec(String(source || "")))) {
+      const chunk = match[1];
+      const title = decode(textOf((/<title[^>]*>([\s\S]*?)<\/title>/i.exec(chunk) || [])[1] || ""));
+      const link = decode(textOf((/<link[^>]*>([\s\S]*?)<\/link>/i.exec(chunk) || [])[1] || ""));
+      const id = (/\/music\/info-(\d+)/i.exec(link) || [])[1];
+      if (!title || !id) continue;
+      const date = textOf((/<pubDate[^>]*>([\s\S]*?)<\/pubDate>/i.exec(chunk) || [])[1] || "");
+      items.push(trackOf(id, title, { description: date || undefined }));
+    }
+    return items;
+  }
+
+  /* CSCMS list markup is loose between skins. Read every /music/info-<id>
+     anchor, then take the enclosing <li> (or a nearby window) for cover and
+     category/date/bitrate. Duplicate cover + title anchors collapse by id. */
+  function parseList(source) {
+    const page = String(source || "");
+    const rows = [];
+    const seen = new Set();
+    const anchor = /<a[^>]+href=["']([^"']*\/music\/info-(\d+)[^"']*)["'][^>]*>([\s\S]*?)<\/a>/gi;
+    let match;
+    while ((match = anchor.exec(page))) {
+      const id = match[2];
+      if (seen.has(id)) continue;
+      const start = page.lastIndexOf("<li", match.index);
+      const end = page.indexOf("</li>", match.index);
+      const chunk =
+        start >= 0 && end > match.index ? page.slice(start, end + 5) : page.slice(Math.max(0, match.index - 500), match.index + 1200);
+      const attrs = match[0];
+      const titleAttr = decode((/title=["']([^"']*)["']/i.exec(attrs) || [])[1] || "");
+      const inner = textOf(match[3]);
+      const name = titleAttr || inner;
+      if (!name || /^[\d\s.]+$/.test(name)) continue;
+
+      const plain = textOf(chunk);
+      const spans = [];
+      const spanRe = /<span[^>]*>([\s\S]*?)<\/span>/gi;
+      let span;
+      while ((span = spanRe.exec(chunk))) {
+        const value = textOf(span[1]);
+        if (value) spans.push(value);
+      }
+      const category =
+        spans.find((value) => /^[\u4e00-\u9fa5A-Za-z]{1,8}(?:\/[A-Za-z/]{1,16}){1,3}$/.test(value)) ||
+        (/^(?:\s*)([\u4e00-\u9fa5]{1,8}(?:\/[A-Za-z]+){1,3})(?=\s*(?:\||20\d{2}))/m.exec(plain) || [])[1] ||
+        "";
+      const date = (/20\d{2}-\d{2}-\d{2}/.exec(plain) || [])[0] || "";
+      const cover = imageUrl((/<img[^>]+src=["']([^"']+)["']/i.exec(chunk) || [])[1]);
+
+      rows.push(
+        trackOf(id, name, {
+          imageUrl: cover,
+          duration: parseDuration(plain),
+          album: category ? { name: category } : undefined,
+          description: date || undefined,
+        })
+      );
+      seen.add(id);
+    }
+    return rows;
+  }
+
+  function parseInfo(source, id) {
+    const page = String(source || "");
+    const body = textOf(page);
+    const name =
+      textOf((/<h1[^>]*>([\s\S]*?)<\/h1>/i.exec(page) || [])[1] || "") ||
+      textOf((/<title>([\s\S]*?)<\/title>/i.exec(page) || [])[1] || "").replace(/\s*-\s*水晶DJ网.*$/, "");
+
+    const urls = [];
+    const push = (value) => {
+      let raw = decode(value || "")
+        .replace(/\\\//g, "/")
+        .replace(/\\u0026/g, "&")
+        .replace(/\\u003d/g, "=")
+        .trim();
+      if (!raw || raw.indexOf("javascript") === 0 || raw.indexOf("data:") === 0) return;
+      if (raw.indexOf("//") === 0) raw = "https:" + raw;
+      else if (raw.indexOf("/") === 0) raw = BASE + raw;
+      else if (raw.indexOf("http") !== 0) return;
+      if (urls.indexOf(raw) < 0) urls.push(raw);
+    };
+
+    let found;
+    const jsonUrl = /["']url["']\s*:\s*["']([^"']+)["']/gi;
+    while ((found = jsonUrl.exec(page))) push(found[1]);
+    const escapedUrl = /url\s*:\s*\\?["']([^"']+)["']/gi;
+    while ((found = escapedUrl.exec(page))) push(found[1]);
+    const audio = /<audio[^>]+src=["']([^"']+)["']/gi;
+    while ((found = audio.exec(page))) push(found[1]);
+    const sourceTag = /<source[^>]+src=["']([^"']+)["']/gi;
+    while ((found = sourceTag.exec(page))) push(found[1]);
+
+    const score = (url) => {
+      if (/\.(mp3|m4a|aac|flac|ogg|wav)(?:[?#]|$)/i.test(url)) return 100;
+      if (/\.(mp3|m4a|aac|flac|ogg|wav)/i.test(url)) return 80;
+      if (/\/upload|\/uploads|\/media|\/data|\/mp3|\/music\/file/i.test(url)) return 50;
+      return 0;
+    };
+    urls.sort((a, b) => score(b) - score(a));
+    const audioUrl = urls[0] || "";
+
+    const category = (/类型[:：]\s*([^\s/]+(?:\/[^\s]+)*)/.exec(body) || [])[1] || "";
+    const sizeText = (/大小[:：]\s*([\d.]+\s*(?:MB|GB|KB))/i.exec(body) || [])[1] || "";
+    const cover = imageUrl(
+      (/<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']/i.exec(page) ||
+        /<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:image["']/i.exec(page) ||
+        [])[1]
+    );
+    const duration = parseDuration(body) || lastClock(body);
+    const date = (/发布时间[:：]\s*(20\d{2}-\d{2}-\d{2})/.exec(body) || [])[1] || (/\b20\d{2}-\d{2}-\d{2}\b/.exec(body) || [])[0];
+    return { name: name || t("舞曲"), audioUrl: audioUrl, category: category, sizeText: sizeText, cover: cover, duration: duration, date: date };
+  }
+
+  /* 曲目页只把「00:00」「05:26」这样的播放器时间摆在正文里，没有 TIME 前缀。
+     取最后一个时钟值，前面那个 00:00 是播放进度起点。 */
+  function lastClock(source) {
+    const times = [];
+    const re = /\b(?:(\d{1,2}):)?(\d{1,2}):(\d{2})\b/g;
+    let match;
+    while ((match = re.exec(String(source || "")))) {
+      const first = match[1] == null ? 0 : Number(match[1]);
+      const second = Number(match[2]);
+      const third = Number(match[3]);
+      if (second > 59 || third > 59) continue;
+      times.push(match[1] == null ? (first * 60 + second) * 1000 : (first * 3600 + second * 60 + third) * 1000);
+    }
+    return times.length ? times[times.length - 1] : undefined;
+  }
+
+  /* ------------------------------------------------------------------ browsing */
+
+  const CATEGORY_QUERIES = {
+    串烧舞曲: "串烧",
+    中文舞曲: "中文",
+    慢歌连版: "慢歌",
+    纯音乐车载: "车载",
+    外文舞曲: "外文",
+    交谊舞曲: "交谊",
+  };
+
+  const HOT = ["串烧", "中文", "慢歌", "车载", "外文", "交谊", "抖音", "Electro"];
+
+  async function rss() {
+    const res = await request("/sitemap.xml", {
+      headers: { accept: "application/rss+xml,application/xml,text/xml,*/*;q=0.8" },
+    });
+    return parseRss(await res.text());
+  }
+
+  async function home() {
+    const sections = [];
+    const items = await rss();
+    const latest = items.slice(0, 20);
+    if (latest.length) {
+      remember(latest);
+      sections.push({ title: t("最新上传"), tracks: latest, morePage: "latest/1" });
+    }
+    const more = items.slice(20, 40);
+    if (more.length) {
+      remember(more);
+      sections.push({ title: t("刚刚更新"), tracks: more, morePage: "latest/2" });
+    }
+
+    sections.push({
+      title: t("分类"),
+      links: Object.keys(CATEGORY_QUERIES).map((name) => ({
+        title: t(name),
+        page: "category/" + name,
+      })),
+    });
+    sections.push({
+      title: t("DJ歌单"),
+      links: [
+        { title: t("斯堪尼亚战歌"), page: "radio/341" },
+        { title: t("DJ歌单 6"), page: "radio/6" },
+        { title: t("DJ歌单 3"), page: "radio/3" },
+        { title: t("DJ歌单 4"), page: "radio/4" },
+        { title: t("DJ歌单 317"), page: "radio/317" },
+        { title: t("DJ歌单 9"), page: "radio/9" },
+      ],
+    });
+
+    return {
+      title: t("水晶DJ网"),
+      subtitle: t("抖音DJ · 高品质正版DJ免费下载"),
+      sections: sections,
+    };
+  }
+
+  async function browse({ page }) {
+    const path = String(page || "").trim();
+    const parts = path.split("/").filter(Boolean);
+    const head = parts[0] || "";
+    const pageNo = Number(parts[parts.length - 1]) || 1;
+
+    if (head === "" || head === "latest") {
+      const items = await rss();
+      const start = (pageNo - 1) * PAGE_SIZE;
+      const chunk = items.slice(start, start + PAGE_SIZE);
+      remember(chunk);
+      return {
+        title: t("最近更新舞曲"),
+        sections: [
+          {
+            title: t("最近更新舞曲"),
+            tracks: chunk,
+            morePage: chunk.length && start + PAGE_SIZE < items.length ? "latest/" + (pageNo + 1) : undefined,
+          },
+        ],
+      };
+    }
+
+    if (head === "category") {
+      const name = decodeURIComponent(parts.slice(1).join("/"));
+      const keyword = CATEGORY_QUERIES[name] || name;
+      const result = await search({ query: keyword, offset: 0 });
+      return { title: name, sections: [{ title: name, tracks: result.tracks }] };
+    }
+
+    if (head === "radio") {
+      if (parts.length === 1) {
+        return {
+          title: t("DJ歌单"),
+          sections: [
+            {
+              title: t("DJ歌单"),
+              links: [
+                { title: t("斯堪尼亚战歌"), page: "radio/341" },
+                { title: t("DJ歌单 6"), page: "radio/6" },
+                { title: t("DJ歌单 3"), page: "radio/3" },
+                { title: t("DJ歌单 4"), page: "radio/4" },
+                { title: t("DJ歌单 317"), page: "radio/317" },
+                { title: t("DJ歌单 9"), page: "radio/9" },
+              ],
+            },
+          ],
+        };
+      }
+      const sheet = await album({ id: parts.slice(1).join("/") });
+      return {
+        title: sheet.album.name,
+        imageUrl: sheet.album.imageUrl,
+        description: sheet.album.description,
+        sections: [{ title: t("歌单曲目"), tracks: sheet.tracks }],
+      };
+    }
+
+    if (head === "info") {
+      const info = await infoOf(parts[1]);
+      const track = trackOf(parts[1], info.name, {
+        imageUrl: info.cover,
+        album: info.category ? { name: info.category } : undefined,
+        duration: info.duration,
+        description: info.date,
+      });
+      remember([track]);
+      return { title: track.name, sections: [{ title: t("舞曲"), tracks: [track] }] };
+    }
+
+    if (head === "search") {
+      const keyword = decodeURIComponent(parts.slice(1).join("/"));
+      const result = await search({ query: keyword, offset: 0 });
+      return { title: keyword, sections: [{ title: t("搜索结果"), tracks: result.tracks }] };
+    }
+
+    throw fail("not-found", t("没有这个页面"));
+  }
+
+  function hasNext(source, pageNo) {
+    const next = Number(pageNo || 1) + 1;
+    return new RegExp("(?:page=" + next + "\\b|\\/" + next + "\\b)", "i").test(String(source || ""));
+  }
+
+  /* ------------------------------------------------------------------- search */
+
+  async function search({ query, offset, kind }) {
+    const keyword = String(query || "").trim();
+    if (!keyword) throw fail("invalid", t("请输入搜索内容"));
+    if (kind && kind !== "tracks") return { albums: [], more: false };
+
+    const start = Math.max(0, Number(offset) || 0);
+    const pageNo = Math.floor(start / PAGE_SIZE) + 1;
+    const skip = start % PAGE_SIZE;
+    const url = "/music/search?key=" + encodeURIComponent(keyword) + (pageNo > 1 ? "&page=" + pageNo : "");
+    const data = await html(url);
+    const all = parseList(data);
+    const tracks = all.slice(skip, skip + PAGE_SIZE);
+    remember(tracks);
+    return { tracks: tracks, more: tracks.length > 0 && (all.length >= PAGE_SIZE || hasNext(data, pageNo)) };
+  }
+
+  function suggest({ query }) {
+    const word = String(query || "").trim();
+    if (!word) return HOT.slice(0, 6);
+    const hits = HOT.filter((item) => item.indexOf(word) >= 0 || word.indexOf(item) >= 0);
+    return (hits.length ? hits : HOT).slice(0, 6);
+  }
+
+  /* -------------------------------------------------------------- album/artist */
+
+  async function infoOf(id) {
+    const data = await html("/music/info-" + encodeURIComponent(String(id)));
+    const info = parseInfo(data, id);
+    if (!info.name) throw fail("not-found", t("这首取不到信息"));
+    return info;
+  }
+
+  async function album({ id }) {
+    const key = String(id || "").replace(/^radio-/, "");
+    const data = await html("/music/radio-" + encodeURIComponent(key));
+    const tracks = parseList(data);
+    const name =
+      textOf((/<h1[^>]*>([\s\S]*?)<\/h1>/i.exec(data) || [])[1] || "") ||
+      textOf((/<title>([\s\S]*?)<\/title>/i.exec(data) || [])[1] || "").replace(/\s*-\s*水晶DJ网.*$/, "") ||
+      t("DJ歌单");
+    const cover = imageUrl(
+      (/<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']/i.exec(data) || [])[1]
+    );
+    remember(tracks);
+    return {
+      album: { id: key, name: name, imageUrl: cover, description: t("共 {count} 首").replace("{count}", String(tracks.length)) },
+      tracks: tracks,
+      more: false,
+    };
+  }
+
+  async function artist({ id }) {
+    return { artist: { id: String(id), name: t("制作人") }, tracks: [], more: false };
+  }
+
+  /* ------------------------------------------------------------------- playing */
+
+  async function stream({ id }) {
+    const info = await infoOf(id);
+    let audio = info.audioUrl;
+    if (!audio) {
+      /* 下载页在部分模板里才是最终 302 地址；登录墙外先试一次，失败就如实报错。 */
+      try {
+        const down = await html("/music/down/" + encodeURIComponent(String(id)) + ".html", { timeout: 15000 });
+        audio = parseInfo(down, id).audioUrl;
+      } catch (error) {
+        /* 保留原始«没有地址»错误 */
+      }
+    }
+    if (!audio) throw fail("unavailable", t("这首没有可播放的地址"));
+    const ext = (/\.(mp3|m4a|aac|flac|ogg|wav)(?:[?#]|$)/i.exec(audio) || [])[1] || "mp3";
+    return {
+      url: audio,
+      type: ext.toLowerCase(),
+      size: parseSize("大小 " + (info.sizeText || "")),
+      headers: { referer: BASE + "/music/info-" + String(id), "user-agent": UA },
+    };
+  }
+
+  function lyrics() {
+    return { lrc: "" };
+  }
+
+  /* ------------------------------------------------------------- local library */
+
+  const index = host.storage.get("trackIndex") || {};
+
+  function remember(tracks) {
+    let changed = false;
+    for (const track of tracks || []) {
+      if (!track || !track.id) continue;
+      const entry = { id: track.id, name: track.name, artists: track.artists, imageUrl: track.imageUrl };
+      const old = index[track.id];
+      if (!old || old.name !== entry.name) {
+        index[track.id] = entry;
+        changed = true;
+      }
+    }
+    if (changed) host.storage.set("trackIndex", index);
+  }
+
+  function load(key, fallback) {
+    const value = host.storage.get(key);
+    return value == null ? fallback : value;
+  }
+
+  function trackById(id) {
+    if (index[id]) return index[id];
+    const liked = load("likedTracks", {});
+    return liked[id] || { id: id, name: t("舞曲") };
+  }
+
+  function played({ id }) {
+    if (!id) return;
+    const ids = load("recent", []).filter((item) => item !== id);
+    ids.unshift(id);
+    host.storage.set("recent", ids.slice(0, 20));
+  }
+
+  function recent() {
+    return load("recent", []).map(trackById).filter(Boolean).slice(0, 10);
+  }
+
+  function like({ id, on }) {
+    const ids = load("liked", []).filter((item) => item !== id);
+    if (on) ids.unshift(id);
+    host.storage.set("liked", ids);
+
+    const set = load("likedSet", {});
+    if (on) set[id] = true;
+    else delete set[id];
+    host.storage.set("likedSet", set);
+
+    const tracks = load("likedTracks", {});
+    if (on) tracks[id] = trackById(id);
+    else delete tracks[id];
+    host.storage.set("likedTracks", tracks);
+  }
+
+  function liked() {
+    const ids = load("liked", []);
+    return { tracks: ids.map(trackById), more: false };
+  }
+
+  function isLiked({ ids }) {
+    const set = load("likedSet", {});
+    const answer = {};
+    for (const id of ids || []) answer[id] = !!set[id];
+    return answer;
+  }
+
+  return {
+  home: home,
+  browse: browse,
+  album: album,
+  artist: artist,
+  playlist: null,
+  playlists: null,
+  charts: null,
+  song: null,
+  search: search,
+  suggest: suggest,
+  lyrics: lyrics,
+  stream: stream,
+  like: like,
+  isLiked: isLiked,
+  liked: liked,
+  played: played,
+  recent: recent,
+  savedAlbums: null,
+  saveAlbum: null,
+  stations: null,
+  stationNext: null,
+  setSetting: null,
+  };
+})();
+/* ===== 嗨瑶音乐 92KK（kk92）===== */
+const SRC_kk92 = (function () {
+  const host = subHost("kk92");
+  // 92KK 嗨瑶音乐网（www.92kk.com）— MyGo Music 插件
+  //
+  // 站点用 UTF-8。播放页把音频路径做 Base64 + 异或 + Base64 混淆，
+  // 解码后前面拼上 https://st.92kk.com。
+
+  const BASE = "https://www.92kk.com";
+  const AUDIO_BASE = "https://st.92kk.com";
+  const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+  const REFERER = BASE + "/";
+  const PAGE_TTL = 2 * 60 * 1000;
+
+  const t = (text) => host.t(text);
+
+  function fail(code, message) {
+    const error = new Error(message || code);
+    error.code = code;
+    return error;
+  }
+
+  function stored(key, fallback) {
+    const value = host.storage.get(key);
+    return value === undefined || value === null ? fallback : value;
+  }
+
+  function keep(key, value) {
+    host.storage.set(key, value);
+  }
+
+  const knownTracks = new Map();
+  function rememberTracks(tracks) {
+    for (const track of tracks || []) if (track && track.id) knownTracks.set(track.id, track);
+  }
+  function trackBy(id) {
+    return knownTracks.get(id) || stored("likedTracks", {})[id] || stored("historyTracks", {})[id] || null;
+  }
+
+  const pageCache = new Map();
+  async function pageHtml(path) {
+    const url = path.startsWith("http") ? path : BASE + path;
+    const cached = pageCache.get(url);
+    if (cached && Date.now() - cached.at < PAGE_TTL) return cached.html;
+    let response;
+    try {
+      response = await fetch(url, { headers: { "user-agent": UA, referer: REFERER, "accept-language": "zh-CN,zh;q=0.9" } });
+    } catch (error) {
+      throw fail("unavailable", `连不上 92KK：${error && error.message ? error.message : error}`);
+    }
+    if (!response.ok) throw fail("unavailable", `92KK 返回了 ${response.status}`);
+    const html = await response.text();
+    pageCache.set(url, { html, at: Date.now() });
+    if (pageCache.size > 80) {
+      const oldest = [...pageCache.entries()].sort((a, b) => a[1].at - b[1].at)[0];
+      if (oldest) pageCache.delete(oldest[0]);
+    }
+    return html;
+  }
+
+  function unescapeHtml(text) {
+    return text
+      .replace(/&#x([0-9a-fA-F]+);/g, (m, hex) => String.fromCodePoint(parseInt(hex, 16)))
+      .replace(/&#(\d+);/g, (m, dec) => String.fromCodePoint(Number(dec)))
+      .replace(/&(amp|lt|gt|quot|apos|nbsp);/g, (m, name) => {
+        if (name === "amp") return "&";
+        if (name === "lt") return "<";
+        if (name === "gt") return ">";
+        if (name === "quot") return '"';
+        if (name === "apos") return "'";
+        return " ";
+      });
+  }
+  function textOf(html) {
+    return unescapeHtml(String(html).replace(/<script[\s\S]*?<\/script>/gi, " ").replace(/<[^>]+>/g, " "))
+      .replace(/[\s\u00a0]+/g, " ")
+      .trim();
+  }
+  function imageOf(html) {
+    const img = String(html).match(/<img[^>]+(?:data-original|data-lazy-src|data-src|src)=["']([^"']+)["']/i);
+    if (!img) return "";
+    let url = img[1];
+    if (url.startsWith("//")) url = "https:" + url;
+    if (url.startsWith("/")) url = BASE + url;
+    return url;
+  }
+  function cleanName(name) {
+    return textOf(name).replace(/\.(?:mp3|m4a|wav|flac)$/i, "").trim();
+  }
+
+  function parseTracks(html) {
+    const out = [];
+    const seen = new Set();
+    const source = String(html);
+    const re = /<a[^>]+href=["'][^"']*\/play\/([0-9a-zA-Z]+)\.html["'][^>]*>([\s\S]*?)<\/a>/gi;
+    let m;
+    while ((m = re.exec(source))) {
+      const id = m[1];
+      if (seen.has(id)) continue;
+      // 榜单条目把排名和封面都放在 <a> 内部，先去掉排名再取标题，避免出现“1 曲名”。
+      const inner = m[2].replace(/<span[^>]*class=["'][^"']*rno[^"']*["'][^>]*>[\s\S]*?<\/span>/gi, " ");
+      let name = cleanName(inner);
+      if (!name) {
+        const tag = m[0].match(/title=["']([^"']+)["']/i);
+        name = tag ? cleanName(tag[1]) : "";
+      }
+      if (!name) continue;
+      // 封面优先从 <a> 内部找；老版列表把 <img> 放在链接前面时再回退到 before。
+      const before = source.slice(Math.max(0, m.index - 500), m.index);
+      const image = imageOf(inner) || imageOf(before.slice(before.lastIndexOf("<img")));
+      seen.add(id);
+      out.push({
+        id,
+        name,
+        artists: [{ id: "92kk", name: "嗨瑶音乐" }],
+        album: { id: "", name: "DJ舞曲", imageUrl: image },
+        duration: 0,
+        url: `${BASE}/play/${id}.html`,
+      });
+    }
+    rememberTracks(out);
+    return out;
+  }
+
+  function parseCategories(html) {
+    const out = [];
+    const seen = new Set();
+    const re = /<a[^>]+href=["'][^"']*\/(dance|taoqu)\/lists-id-(\d+)-1\.html["'][^>]*>([\s\S]*?)<\/a>/gi;
+    let m;
+    while ((m = re.exec(String(html)))) {
+      const name = textOf(m[3]);
+      if (!name) continue;
+      const key = `${m[1]}:${m[2]}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push({ id: m[2], type: m[1], name });
+    }
+    return out;
+  }
+
+  function listRegion(html) {
+    const source = String(html);
+    const start = source.indexOf('<div class="list-main');
+    if (start < 0) return source;
+    const end = source.indexOf('<aside class="list-side', start);
+    return end > start ? source.slice(start, end) : source.slice(start);
+  }
+
+  async function categoryPage(type, id, page) {
+    const html = await pageHtml(`/${type}/lists-id-${id}-${page}.html`);
+    const tracks = parseTracks(listRegion(html));
+    const links = [];
+    if (page > 1) links.push({ title: t("Previous"), page: `category:${type}:${id}:${page - 1}` });
+    if (tracks.length >= 10) links.push({ title: t("Next"), page: `category:${type}:${id}:${page + 1}` });
+    return { title: "舞曲分类", subtitle: `第 ${page} 页`, sections: [{ title: "舞曲", tracks }, ...(links.length ? [{ title: t("Pages"), links }] : [])] };
+  }
+
+  function b64Decode(input) {
+    let text = String(input).trim().replace(/-/g, "+").replace(/_/g, "/");
+    while (text.length % 4) text += "=";
+    const binary = atob(text);
+    const bytes = Uint8Array.from(binary, (ch) => ch.charCodeAt(0));
+    return new TextDecoder("utf-8", { fatal: false }).decode(bytes);
+  }
+
+  function decodeDance(encoded) {
+    const once = b64Decode(encoded);
+    const key = "1121";
+    let xored = "";
+    for (let i = 0; i < once.length; i += 1) {
+      xored += String.fromCharCode(once.charCodeAt(i) ^ key.charCodeAt(i % key.length));
+    }
+    return b64Decode(xored);
+  }
+
+  function encodePath(path) {
+    return String(path)
+      .split("/")
+      .map((segment) => encodeURIComponent(segment))
+      .join("/")
+      .replace(/%2F/gi, "/");
+  }
+
+  async function searchTracks(term, offset) {
+    const encoded = encodeURIComponent(term);
+    const candidates = [`/search?key=${encoded}`, `/search.html?key=${encoded}`];
+    for (const path of candidates) {
+      try {
+        const tracks = parseTracks(listRegion(await pageHtml(path)));
+        if (tracks.length) return tracks.slice(offset, offset + 30);
+      } catch (error) {
+        // 换下一个入口
+      }
+    }
+    return [];
+  }
+
+  async function home() {
+    const html = await pageHtml("/");
+    const tracks = parseTracks(html).slice(0, 30);
+    const categories = parseCategories(html).slice(0, 20);
+    const sections = [];
+    if (tracks.length) sections.push({ title: "最新舞曲", tracks });
+    if (categories.length) {
+      sections.push({ title: t("Categories"), links: categories.map((item) => ({ title: item.name, page: `category:${item.type}:${item.id}:1` })) });
+    }
+    return { title: "嗨瑶音乐", subtitle: "92KK DJ舞曲、慢摇、串烧", sections };
+  }
+
+  async function browse({ page }) {
+    const hit = String(page || "").match(/^category:(dance|taoqu):(\d+):(\d+)$/);
+    if (hit) return categoryPage(hit[1], hit[2], Number(hit[3]));
+    if (page === "categories") {
+      const categories = parseCategories(await pageHtml("/")).slice(0, 40);
+      return { title: t("Categories"), sections: [{ title: "舞曲分类", links: categories.map((item) => ({ title: item.name, page: `category:${item.type}:${item.id}:1` })) }] };
+    }
+    throw fail("unavailable", "没有这个页面");
+  }
+
+  async function search({ query, kind, offset = 0 }) {
+    const type = kind || "tracks";
+    if (type !== "tracks" && type !== "track") return { tracks: [], more: false };
+    const term = String(query || "").trim();
+    if (!term) return { tracks: [], more: false };
+    const tracks = await searchTracks(term, offset);
+    return { tracks, more: tracks.length >= 30 };
+  }
+
+  async function suggest({ query }) {
+    const term = String(query || "").trim();
+    if (!term) return [];
+    try {
+      return (await searchTracks(term, 0)).slice(0, 10).map((track) => `${track.artists[0].name} - ${track.name}`);
+    } catch (error) {
+      return [];
+    }
+  }
+
+  async function lyrics() {
+    return { lrc: "" };
+  }
+
+  async function stream({ id }) {
+    const slug = String(id || "").replace(/^\/play\//, "").replace(/\.html$/, "");
+    if (!slug) throw fail("unavailable", "无效的歌曲编号");
+    const html = await pageHtml(`/play/${slug}.html`);
+    const match = html.match(/danceFilePath\s*=\s*["']([^"']+)/i);
+    if (!match) throw fail("unavailable", "这首歌暂时没有可用的音频");
+
+    // 站点目前是 Base64 → XOR("1121") → Base64；若以后改成直接给路径，则回退到原文。
+    let path = "";
+    try {
+      path = decodeDance(match[1]);
+    } catch (error) {
+      path = "";
+    }
+    const raw = unescapeHtml(match[1]).trim();
+    if (!path || (!path.startsWith("/") && !path.startsWith("http"))) {
+      if (/^(?:\/|https?:\/\/)/i.test(raw)) path = raw;
+    }
+    if (!path) throw fail("unavailable", "音频地址解析失败");
+
+    const url = path.startsWith("http") ? path : AUDIO_BASE + encodePath(path.startsWith("/") ? path : "/" + path);
+    const ext = (path.split("?")[0].match(/\.([0-9a-z]+)$/i) || [])[1];
+    return {
+      url,
+      type: ext ? ext.toLowerCase() : "mp3",
+      headers: { referer: `${BASE}/play/${slug}.html` },
+    };
+  }
+
+  function like({ id, on }) {
+    const key = String(id);
+    const ids = new Set(stored("liked", []));
+    const kept = stored("likedTracks", {});
+    if (on) {
+      ids.add(key);
+      const track = trackBy(key);
+      if (track) {
+        kept[key] = track;
+        keep("likedTracks", kept);
+      }
+    } else {
+      ids.delete(key);
+    }
+    keep("liked", [...ids]);
+  }
+
+  function isLiked({ ids }) {
+    const liked = new Set(stored("liked", []));
+    const result = {};
+    for (const id of ids) result[id] = liked.has(String(id));
+    return result;
+  }
+
+  function liked({ offset = 0 }) {
+    const ids = stored("liked", []).slice().reverse();
+    const data = stored("likedTracks", {});
+    const tracks = ids.map((id) => data[id]).filter(Boolean).slice(offset, offset + 60);
+    return { tracks, more: ids.length > offset + 60 };
+  }
+
+  function played({ id }) {
+    const key = String(id);
+    const history = stored("history", []).filter((entry) => entry !== key);
+    history.push(key);
+    keep("history", history.slice(-40));
+    const track = knownTracks.get(key);
+    if (track) {
+      const data = stored("historyTracks", {});
+      data[key] = track;
+      const ids = new Set(history.slice(-40));
+      for (const old of Object.keys(data)) if (!ids.has(old)) delete data[old];
+      keep("historyTracks", data);
+    }
+  }
+
+  function recent() {
+    const ids = stored("history", []).slice().reverse();
+    const data = stored("historyTracks", {});
+    return ids.map((id) => data[id] || knownTracks.get(id)).filter(Boolean).slice(0, 20);
+  }
+
+  return {
+  home: home,
+  browse: browse,
+  album: null,
+  artist: null,
   playlist: null,
   playlists: null,
   charts: null,
@@ -30930,8 +33120,12 @@ const SRC_LIST = [
   { id: "fanqie-music", name: "番茄音乐", cat: "音乐", description: "", mod: SRC_fanqie_music },
   { id: "damifan-music", name: "大米饭", cat: "音乐", description: "大米饭的推荐、随机、标签、歌单与搜索，曲库上万首，320kbps mp3 直接播放。", mod: SRC_damifan_music },
   { id: "24bit", name: "24bit无损音乐", cat: "音乐", description: "", mod: SRC_24bit },
+  { id: "mvbox-plugin", name: "MvBox点歌台", cat: "音乐", description: "MvBox点歌台（space.mvbox.cn）的可播放曲库：1654 首原创/伴奏，按 73 位歌手分组，支持搜索与 CDN 直链播放。", mod: SRC_mvbox_plugin },
   { id: "dj024-music", name: "DJ024电音", cat: "DJ音乐", description: "沈阳DJ024电音传媒（www.dj024.com）的DJ舞曲、串烧与现场，带独家试听。", mod: SRC_dj024_music },
   { id: "36dj-music", name: "36DJ舞曲", cat: "DJ音乐", description: "36DJ舞曲网（www.36dj.com）的DJ舞曲、串烧与车载大碟，含中文、英文、慢摇分类与人气榜。", mod: SRC_36dj_music },
+  { id: "vvdj-music", name: "清风DJ音乐网", cat: "DJ音乐", description: "清风DJ音乐网（www.vvdj.com）的DJ舞曲、串烧、慢歌连版、华语/外语Remix，带歌单、榜单和制作人主页，m4a 可拖动播放。", mod: SRC_vvdj_music },
+  { id: "40dj-music", name: "水晶DJ网", cat: "DJ音乐", description: "水晶DJ网（www.40dj.com）的抖音DJ、中文/Electro/House 舞曲与 DJ 歌单，带最新上传、分类、搜索和在线播放。", mod: SRC_40dj_music },
+  { id: "kk92", name: "嗨瑶音乐 92KK", cat: "DJ音乐", description: "", mod: SRC_kk92 },
   { id: "missevan-music", name: "猫耳FM", cat: "听书", description: "猫耳FM（missevan.com）的广播剧、音乐音单与声音搜索，音单里的曲目可试听；可选按节目名到蜻蜓FM 找同名音频。", mod: SRC_missevan_music },
   { id: "tingshuwang-music", name: "听书网", cat: "听书", description: "听书网（www.tingshuwang.cc）的有声小说：玄幻武侠、都市言情、恐怖悬疑等分类，按书籍收听全本章节。", mod: SRC_tingshuwang_music },
   { id: "ting55", name: "恋听网", cat: "听书", description: "", mod: SRC_ting55 },

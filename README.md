@@ -1,20 +1,20 @@
-# 葫芦音乐 · 54 个源聚合在一个插件
+# 葫芦音乐 · 58 个源聚合在一个插件
 
-葫芦音乐 2.0 起，把 [mygo-music-plugins](https://github.com/hhym/mygo-music-plugins) 里的 54 个单站插件合成这一个插件，取代 1.x 那套网易云 / B 站 / 酷我 / QQ / 播客音源。结构还是本仓库原来的样子：一份 `plugin.json`、一个 `index.js`、没有构建。
+葫芦音乐 2.0 起，把 [mygo-music-plugins](https://github.com/hhym/mygo-music-plugins) 里的 58 个单站插件合成这一个插件，取代 1.x 那套网易云 / B 站 / 酷我 / QQ / 播客音源。结构还是本仓库原来的样子：一份 `plugin.json`、一个 `index.js`、没有构建。
 
 - 插件 id：`hulu-music`
-- 版本：2.0.4（`minAppVersion` 0.1.20）
+- 版本：2.0.5（`minAppVersion` 0.1.20）
 - 播放方式：`stream`
 
 ## 怎么用
 
-首页之后就是四个分类（音乐 28 / DJ 音乐 2 / 听书 21 / 评书 3），点进去是该分类下的源；进某个源就是它原来的首页，曲目、歌单、专辑、搜索全按源自己的逻辑走。
+首页之后就是四个分类（音乐 29 / DJ 音乐 5 / 听书 21 / 评书 3），点进去是该分类下的源；进某个源就是它原来的首页，曲目、歌单、专辑、搜索全按源自己的逻辑走。
 
 track / 页面的 id 统一编成 `<源 id>:<源内 id>`，聚合层拆前缀分发；每个源的 `host.storage`、`host.setting` 都加了前缀，收藏与历史互不串味。
 
-## 源清单（54 个）
+## 源清单（58 个）
 
-### 音乐（28 个）
+### 音乐（29 个）
 
 - **世纪音乐** `4c44-music` — 世纪音乐（www.4c44.com）的歌曲、榜单、歌单与动态歌词。
 - **5nd音乐** `5nd-music` — 5nd音乐网的歌曲、榜单、歌手与专辑，带动态歌词。
@@ -44,11 +44,15 @@ track / 页面的 id 统一编成 `<源 id>:<源内 id>`，聚合层拆前缀分
 - **番茄音乐** `fanqie-music` — 
 - **大米饭** `damifan-music` — 大米饭的推荐、随机、标签、歌单与搜索，曲库上万首，320kbps mp3 直接播放。
 - **24bit无损音乐** `24bit` — 
+- **MvBox点歌台** `mvbox-plugin` — MvBox点歌台（space.mvbox.cn）的可播放曲库：1654 首原创/伴奏，按 73 位歌手分组，支持搜索与 CDN 直链播放。
 
-### DJ音乐（2 个）
+### DJ音乐（5 个）
 
 - **DJ024电音** `dj024-music` — 沈阳DJ024电音传媒（www.dj024.com）的DJ舞曲、串烧与现场，带独家试听。
 - **36DJ舞曲** `36dj-music` — 36DJ舞曲网（www.36dj.com）的DJ舞曲、串烧与车载大碟，含中文、英文、慢摇分类与人气榜。
+- **清风DJ音乐网** `vvdj-music` — 清风DJ音乐网（www.vvdj.com）的DJ舞曲、串烧、慢歌连版、华语/外语Remix，带歌单、榜单和制作人主页，m4a 可拖动播放。
+- **水晶DJ网** `40dj-music` — 水晶DJ网（www.40dj.com）的抖音DJ、中文/Electro/House 舞曲与 DJ 歌单，带最新上传、分类、搜索和在线播放。
+- **嗨瑶音乐 92KK** `kk92` — 
 
 ### 听书（21 个）
 
@@ -78,7 +82,8 @@ track / 页面的 id 统一编成 `<源 id>:<源内 id>`，聚合层拆前缀分
 
 - **单田芳评书网** `pingshu5` — 
 - **我听评书网** `qmtsw` — 我听评书网（qmtsw.com）的评书分类、搜索、专辑章节与在线播放。
-- **娓雅评书** `wpingshu` — 
+- **娓雅评书** `wpingshu` —
+
 
 ## 已知取舍
 
@@ -100,7 +105,7 @@ App 的在线更新直接拉 GitHub Release 资产，国内常常连不通（`di
 把 zip 存一份在 `dist/`，jsdelivr 可以直连：
 
 ```bash
-curl -LO https://cdn.jsdelivr.net/gh/hhym/mygo-music-hulumusic-plugin@main/dist/hulu-music-2.0.4.zip
+curl -LO https://cdn.jsdelivr.net/gh/hhym/mygo-music-hulumusic-plugin@main/dist/hulu-music-2.0.5.zip
 ```
 
 下完用 App 里「+ → 从本机 zip 安装」装上，功能一样；系统代理开着的话在线更新也会照常工作。
@@ -111,5 +116,5 @@ curl -LO https://cdn.jsdelivr.net/gh/hhym/mygo-music-hulumusic-plugin@main/dist/
 `tools/build-allinone.mjs` 生成，本仓库只存产物：
 
 ```bash
-node tools/build-allinone.mjs --out /tmp/hulu --id hulu-music --name 葫芦音乐 --version 2.0.4 --icon assets/hulu-music-v3.png
+node tools/build-allinone.mjs --out /tmp/hulu --id hulu-music --name 葫芦音乐 --version 2.0.5 --icon assets/hulu-music-v3.png
 ```
